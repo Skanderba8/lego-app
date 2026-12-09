@@ -24,12 +24,24 @@ export const normalize = (s: string) =>
 
 let loading: Promise<Catalog> | undefined
 
-export function loadCatalog() {
-  loading ??= fetch('/catalog.json')
-    .then(r => {
-      if (!r.ok) throw new Error(`Catalog not available (HTTP ${r.status})`)
-      return r.json() as Promise<Raw>
-    })
+// Streams the file so the app can show real progress (bytes received; compressed responses carry no total).
+async function fetchRaw(onBytes?: (n: number) => void): Promise<Raw> {
+  const r = await fetch('/catalog.json')
+  if (!r.ok) throw new Error(`Catalog not available (HTTP ${r.status})`)
+  if (!r.body || !onBytes) return r.json()
+  const reader = r.body.getReader(), chunks: Uint8Array[] = []
+  let n = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    chunks.push(value)
+    onBytes((n += value.length))
+  }
+  return JSON.parse(await new Blob(chunks as BlobPart[]).text())
+}
+
+export function loadCatalog(onBytes?: (n: number) => void) {
+  loading ??= fetchRaw(onBytes)
     .then(raw => {
       const parts: Part[] = raw.parts.map(([num, name, cat, img, colors]) => ({
         num,

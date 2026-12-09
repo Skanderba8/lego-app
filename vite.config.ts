@@ -10,7 +10,7 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       workbox: {
         // catalog.json is precached, so a new deploy (new catalog) updates it and it works offline
-        globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,json,woff2}'],
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -28,8 +28,8 @@ export default defineConfig({
         name: 'Bucket: LEGO parts inventory',
         short_name: 'Bucket',
         description: 'Log and find every loose LEGO part you own.',
-        theme_color: '#1B1A17',
-        background_color: '#F4F1EA',
+        theme_color: '#ECEBE8',
+        background_color: '#ECEBE8',
         display: 'standalone',
         start_url: '/',
         icons: [
