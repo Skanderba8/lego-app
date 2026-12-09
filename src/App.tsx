@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AccountScreen, useSyncInfo } from './AccountScreen'
 import { AddPanel } from './AddPanel'
 import { loadCatalog, type Catalog } from './catalog'
@@ -62,19 +62,44 @@ export default function App() {
     return () => removeEventListener('keydown', key)
   }, [])
 
+  // While a sheet slides out after Back or close, keep showing what it showed.
+  const last = useRef(route)
+  if (route.sheet) last.current = route
+  const sr = wide ? route : last.current
+  const [sheetUp, setSheetUp] = useState(!!route.sheet)
+  if (route.sheet && !sheetUp) setSheetUp(true)
+  const closed = useCallback(() => setSheetUp(false), [])
+
   const add = (
     <AddPanel
-      key={route.sheet === 'add' ? `${route.remove ? 'r' : 'a'}${route.part ?? ''}` : 'idle'}
+      key={sr.sheet === 'add' ? `${sr.remove ? 'r' : 'a'}${sr.part ?? ''}` : 'idle'}
       catalog={catalog}
       error={error}
       recent={inv.recent}
       owned={inv.owned}
-      initial={route.sheet === 'add' ? route.part : undefined}
-      remove={route.remove}
+      initial={sr.sheet === 'add' ? sr.part : undefined}
+      remove={sr.remove}
       focus={route.sheet === 'add'}
     />
   )
-  const detail = route.sheet === 'part' && route.part ? <PartDetail catalog={catalog} num={route.part} /> : null
+  const detail = sr.sheet === 'part' && sr.part ? <PartDetail catalog={catalog} num={sr.part} /> : null
+
+  // Each main view keeps its own scroll position, like tabs in a native app.
+  const scrolls = useRef<Record<string, number>>({})
+  const view = useRef(route.view)
+  useLayoutEffect(() => {
+    if (view.current === route.view) return
+    const box = wide ? document.querySelector('.main') : document.scrollingElement
+    if (!box) return
+    scrolls.current[view.current] = box.scrollTop
+    box.scrollTop = scrolls.current[route.view] ?? 0
+    view.current = route.view
+  }, [route.view, wide])
+
+  // The PC inspector starts at the top when it shows something new.
+  const insp = useRef<HTMLElement>(null)
+  useEffect(() => { insp.current?.scrollTo({ top: 0 }) }, [route.sheet, route.part])
+
   const nav = (id: 'parts' | 'account', label: string, count?: number) => (
     <a href={`#${id}`} className="nav" aria-current={route.view === id && !(wide && route.sheet) ? 'page' : undefined}>
       <Icon name={id} />
@@ -116,7 +141,7 @@ export default function App() {
       </main>
 
       {wide ? (
-        <aside className="insp" aria-label={detail ? 'Part detail' : 'Add a part'}>
+        <aside ref={insp} className="insp" aria-label={detail ? 'Part detail' : 'Add a part'}>
           {detail ? (
             <>
               <button className="tlink back" onClick={closeSheet}><Icon name="back" size={16} /> Add a part</button>
@@ -130,9 +155,9 @@ export default function App() {
           )}
         </aside>
       ) : (
-        route.sheet && (
-          <Sheet key={route.sheet + (route.part ?? '')} label={route.sheet === 'add' ? 'Add a part' : 'Part detail'} onClose={closeSheet} tall={route.sheet === 'part'}>
-            {route.sheet === 'add' ? add : detail}
+        sheetUp && (
+          <Sheet open={!!route.sheet} id={`${sr.sheet}${sr.part ?? ''}${sr.remove ? 'r' : ''}`} label={sr.sheet === 'add' ? 'Add a part' : 'Part detail'} onClose={closeSheet} onClosed={closed}>
+            {sr.sheet === 'add' ? add : detail}
           </Sheet>
         )
       )}

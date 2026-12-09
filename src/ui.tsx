@@ -163,52 +163,125 @@ export function Toasts() {
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
 
-// Bottom sheet on phones, side sheet on tablets. Drag the top edge down or press Esc to close.
-export function Sheet({ label, onClose, children, tall }: { label: string; onClose: () => void; children: ReactNode; tall?: boolean }) {
+// Bottom sheet on phones, side sheet on tablets.
+// open=false plays the exit animation, then onClosed unmounts it, so Back, Esc, the scrim, the X and a swipe
+// all close the same way. Swipe down on the handle, or anywhere once the content is scrolled to the top.
+export function Sheet({ open, label, onClose, onClosed, children, id }: {
+  open: boolean
+  label: string
+  onClose: () => void
+  onClosed: () => void
+  children: ReactNode
+  id: string
+}) {
   const ref = useRef<HTMLDivElement>(null)
-  const [closing, setClosing] = useState(false)
-  const close = () => {
-    if (closing) return
-    setClosing(true)
-    setTimeout(onClose, reduce.matches ? 0 : 200)
-  }
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    addEventListener('keydown', key)
-    if (!ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true })
-    return () => removeEventListener('keydown', key)
-  })
+  const body = useRef<HTMLDivElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
+  const phone = () => !matchMedia('(min-width: 600px)').matches
 
-  const drag = (e: RPointerEvent) => {
+  // Exit: slide out from wherever the sheet is (also mid-drag), then unmount.
+  useEffect(() => {
+    const el = ref.current, l = layer.current
+    if (open) {
+      el?.style.removeProperty('transform')
+      el?.style.removeProperty('transition')
+      l?.classList.remove('closing')
+      l?.style.removeProperty('--dim')
+      return
+    }
+    if (!el || !l || reduce.matches) return void onClosed()
+    el.style.transition = 'transform .24s cubic-bezier(.4, 0, 1, 1)'
+    el.style.transform = phone() ? 'translateY(105%)' : 'translateX(110%)'
+    l.classList.add('closing')
+    const t = setTimeout(onClosed, 240)
+    return () => clearTimeout(t)
+  }, [open, onClosed])
+
+  // A new page inside the sheet starts at the top.
+  useEffect(() => { body.current?.scrollTo({ top: 0 }) }, [id]) // braces: scrollTo may return a promise
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [onClose])
+
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true })
+    // The page behind must not scroll while the sheet is up.
+    document.documentElement.classList.add('locked')
+    // Keep the sheet above the on-screen keyboard.
+    const vv = visualViewport
+    const fit = () => {
+      if (!vv || !layer.current) return
+      layer.current.style.setProperty('--kb', `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`)
+    }
+    vv?.addEventListener('resize', fit)
+    vv?.addEventListener('scroll', fit)
+    return () => {
+      document.documentElement.classList.remove('locked')
+      vv?.removeEventListener('resize', fit)
+      vv?.removeEventListener('scroll', fit)
+    }
+  }, [])
+
+  // Swipe to dismiss (touch). Non-passive so a downward pull at the top moves the sheet instead of the page.
+  useEffect(() => {
     const el = ref.current
-    if (!el || matchMedia('(min-width: 600px)').matches) return
-    const y0 = e.clientY, t0 = performance.now()
-    let dy = 0
-    el.style.transition = 'none'
-    const move = (m: PointerEvent) => {
-      dy = Math.max(0, m.clientY - y0)
+    if (!el) return
+    let y0 = 0, t0 = 0, dy = 0, drag = false, armed = false
+    const start = (e: TouchEvent) => {
+      if (!phone() || e.touches.length > 1) return
+      const t = e.target as HTMLElement
+      armed = !!t.closest('.grab') || ((body.current?.scrollTop ?? 0) <= 0 && !t.closest('input, select, textarea, .scroll-x'))
+      y0 = e.touches[0].clientY
+      t0 = performance.now()
+      dy = 0
+      drag = false
+    }
+    const move = (e: TouchEvent) => {
+      if (!armed) return
+      dy = e.touches[0].clientY - y0
+      if (!drag && dy > 6) {
+        drag = true
+        el.style.transition = 'none'
+      }
+      if (!drag) return
+      if (dy < 0) return (el.style.transform = '')
+      e.preventDefault()
       el.style.transform = `translateY(${dy}px)`
+      layer.current?.style.setProperty('--dim', String(Math.max(0, 1 - dy / 400)))
     }
-    const up = () => {
-      removeEventListener('pointermove', move)
-      removeEventListener('pointerup', up)
-      el.style.transition = ''
+    const end = () => {
+      if (!drag) return
+      drag = armed = false
+      const fast = dy / (performance.now() - t0) > 0.5
+      if (dy > 110 || (fast && dy > 30)) return onClose()
+      el.style.transition = 'transform .3s cubic-bezier(.32, .72, 0, 1)'
       el.style.transform = ''
-      if (dy > 120 || dy / (performance.now() - t0) > 0.6) close()
+      layer.current?.style.removeProperty('--dim')
     }
-    addEventListener('pointermove', move)
-    addEventListener('pointerup', up)
-  }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end)
+    el.addEventListener('touchcancel', end)
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', end)
+    }
+  }, [onClose])
 
   return (
-    <div className={closing ? 'layer closing' : 'layer'}>
-      <div className="scrim" onClick={close} />
-      <div ref={ref} className={tall ? 'sheet glass tall' : 'sheet glass'} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
-        <div className="grab" onPointerDown={drag}>
+    <div ref={layer} className="layer">
+      <div className="scrim" onClick={onClose} />
+      <div ref={ref} className="sheet glass" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
+        <div className="grab">
           <i />
-          <button className="iconbtn" onClick={close} aria-label="Close"><Icon name="close" size={18} /></button>
+          <button className="iconbtn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
-        <div className="sheet-body">{children}</div>
+        <div ref={body} className="sheet-body">{children}</div>
       </div>
     </div>
   )

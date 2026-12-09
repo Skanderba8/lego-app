@@ -24,7 +24,9 @@
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; background: none; padding: 0; }
+button { cursor: pointer; border: 0; background: none; padding: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+html { overscroll-behavior-y: none; }
+html.locked, html.locked body { overflow: hidden; }
 button:disabled { cursor: default; opacity: .45; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 a { color: inherit; text-decoration: none; }
@@ -171,33 +173,32 @@ button.row:hover { background: var(--chip); }
 
 /* Sheets */
 .layer { position: fixed; inset: 0; z-index: 40; }
-.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .32); animation: fade .25s both; }
-.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100dvh - var(--safe-t) - 48px); display: flex; flex-direction: column; border-radius: 28px 28px 0 0; background: var(--glass-strong); animation: up .3s cubic-bezier(.2, .9, .3, 1.04) both; transition: transform .25s cubic-bezier(.2, .9, .3, 1); outline: none; }
-.sheet.tall { height: calc(100dvh - var(--safe-t) - 24px); }
-.grab { position: relative; flex: none; height: 44px; touch-action: none; display: flex; justify-content: flex-end; align-items: center; padding: 0 12px; cursor: grab; }
+.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .32); opacity: var(--dim, 1); animation: fade .3s both; transition: opacity .24s; }
+.closing .scrim { opacity: 0; }
+.closing { pointer-events: none; }
+/* One steady height for every sheet, lifted above the on-screen keyboard (--kb). iOS-style ease. */
+.sheet { position: absolute; left: 0; right: 0; bottom: var(--kb, 0px); height: calc(100dvh - var(--safe-t) - 14px - var(--kb, 0px)); display: flex; flex-direction: column; border-radius: 28px 28px 0 0; background: var(--glass-strong); animation: up .42s cubic-bezier(.32, .72, 0, 1) both; outline: none; will-change: transform; }
+.grab { position: relative; flex: none; height: 44px; display: flex; justify-content: flex-end; align-items: center; padding: 0 12px; cursor: grab; }
 .grab i { position: absolute; left: 50%; top: 8px; translate: -50% 0; width: 38px; height: 5px; border-radius: 9px; background: var(--mute); opacity: .45; }
 .sheet-body { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(24px + var(--safe-b)); }
-.closing .scrim { animation: fade .2s reverse both; }
-.closing .sheet { animation: down .2s ease-in both; }
 @media (min-width: 600px) {
-  .sheet, .sheet.tall { left: auto; top: 12px; right: 12px; bottom: 12px; height: auto; max-height: none; width: min(440px, calc(100vw - 24px)); border-radius: 26px; animation-name: side; }
-  .closing .sheet { animation-name: sideout; }
+  .sheet { left: auto; top: 12px; right: 12px; bottom: calc(12px + var(--kb, 0px)); height: auto; width: min(440px, calc(100vw - 24px)); border-radius: 26px; animation-name: side; }
   .grab i { display: none; }
 }
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(100%); } }
-@keyframes down { to { transform: translateY(100%); } }
 @keyframes side { from { transform: translateX(110%); } }
-@keyframes sideout { to { transform: translateX(110%); } }
 
-.toast { position: fixed; z-index: 60; left: 12px; right: 12px; bottom: calc(max(12px, var(--safe-b)) + 72px); min-height: 48px; padding: 6px 8px 6px 16px; border-radius: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; background: var(--glass-strong); animation: rise .22s cubic-bezier(.2, .9, .3, 1.1) both; }
+/* Top of the screen on phones, so it never covers the tab bar or a sheet's save button. */
+.toast { position: fixed; z-index: 60; left: 12px; right: 12px; top: calc(var(--safe-t) + 8px); min-height: 48px; padding: 6px 8px 6px 16px; border-radius: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; background: var(--glass-strong); animation: rise .22s cubic-bezier(.2, .9, .3, 1.1) both; }
 .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast .tlink { padding: 8px 10px; }
-@media (min-width: 600px) { .toast { left: 50%; right: auto; width: min(440px, calc(100vw - 120px)); translate: -50% 0; bottom: 20px; } }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@media (min-width: 600px) { .toast { left: 50%; right: auto; top: auto; width: min(440px, calc(100vw - 120px)); translate: -50% 0; bottom: 20px; } }
+@keyframes rise { from { opacity: 0; transform: translateY(-12px); } }
+@media (min-width: 600px) { @keyframes rise { from { opacity: 0; transform: translateY(12px); } } }
 
 /* Add */
-.add .list, .detail .list { margin-inline: 0; }
+.add .list, .detail .list, .add .list.card, .detail .list.card { margin-inline: 0; }
 .add .list .row { padding-inline: 4px; border-radius: 12px; }
 .add .list li + li { border-top: 0; }
 .picked { display: flex; align-items: center; gap: 12px; }
@@ -280,7 +281,7 @@ button.row:hover { background: var(--chip); }
 .picker .tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .morebtn { width: 100%; margin-top: 8px; height: 44px; border-radius: 12px; color: var(--mute); font-weight: 550; border: 1px dashed var(--line); }
 .chips.more { margin: 12px -16px 10px; }
-.dock { position: sticky; bottom: 0; z-index: 2; margin: 16px -16px calc(-24px - var(--safe-b)); padding: 12px 16px calc(12px + var(--safe-b)); background: var(--glass-strong); backdrop-filter: var(--blur); box-shadow: 0 -1px 0 var(--line); }
+.dock { position: sticky; bottom: calc(-24px - var(--safe-b)); z-index: 2; margin: 16px -16px calc(-24px - var(--safe-b)); padding: 12px 16px calc(12px + var(--safe-b)); background: var(--glass-strong); backdrop-filter: var(--blur); box-shadow: 0 -1px 0 var(--line); }
 .dock .primary { margin-top: 10px; }
 .dock .check { margin-top: 10px; font-size: 13.5px; }
 .countrow { display: flex; gap: 8px; }
@@ -293,7 +294,7 @@ button.row:hover { background: var(--chip); }
 .qty { width: 52px; height: 36px; border: 0; border-radius: 10px; background: transparent; text-align: center; font-size: 15px; }
 .qty:focus { background: var(--chip); outline: 2px solid var(--ink); }
 .btn.del { color: var(--red); margin-left: 4px; }
-@media (min-width: 1024px) { .insp .dock { margin: 16px -20px -20px; padding: 12px 20px 16px; } .chips.more { margin-inline: 0; } }
+@media (min-width: 1024px) { .insp .dock { bottom: -20px; margin: 16px -20px -20px; padding: 12px 20px 16px; } .chips.more { margin-inline: 0; } }
 
 /* Photo of several parts: review list */
 .review { list-style: none; padding: 0; display: grid; gap: 8px; margin: 10px 0 0; }

@@ -21,6 +21,9 @@ export function AddPanel({ catalog, error, recent, owned, initial, remove, focus
   const cam = useRef<HTMLInputElement>(null)
   const photoUrl = photo?.url
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
+  // Picking a part, going back, or a new photo: start the panel at the top instead of mid-list.
+  const partNum = part?.num
+  useEffect(() => { document.querySelectorAll('.sheet-body, .insp').forEach(el => void el.scrollTo({ top: 0 })) }, [partNum, photoUrl])
 
   const lookup = async (file?: File) => {
     if (!file || !catalog) return
