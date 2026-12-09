@@ -9,3 +9,5 @@ npm install
 npm run dev      # local dev
 npm run build    # production build in dist/
 ```
+
+Deployed on Cloudflare Pages from `main` (build `npm run build`, output `dist`).
