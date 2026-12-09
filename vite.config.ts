@@ -8,6 +8,22 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      workbox: {
+        // catalog.json is precached, so a new deploy (new catalog) updates it and it works offline
+        globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.hostname === 'cdn.rebrickable.com',
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'part-images',
+              expiration: { maxEntries: 5000, maxAgeSeconds: 60 * 60 * 24 * 180 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
+      },
       manifest: {
         name: 'Bucket: LEGO parts inventory',
         short_name: 'Bucket',

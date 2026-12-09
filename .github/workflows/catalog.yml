@@ -3,7 +3,7 @@ name: Catalog check
 on:
   workflow_dispatch:
   push:
-    paths: ['scripts/build-catalog.mjs']
+    paths: ['scripts/**', 'src/catalog.ts']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,5 +16,6 @@ jobs:
           ls -l public/catalog.json
           gzip -9 -c public/catalog.json | wc -c
           node -e "const c=require('./public/catalog.json');const n=c.parts.filter(p=>!p[3]).length;console.log('parts without image:',n);console.log(JSON.stringify(c.parts.slice(0,3)))"
+      - run: node --experimental-strip-types scripts/search-check.mjs
       - uses: actions/upload-artifact@v4
         with: { name: catalog, path: public/catalog.json, retention-days: 7 }

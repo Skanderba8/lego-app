@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "catalog": "node scripts/build-catalog.mjs",
+    "prebuild": "node scripts/build-catalog.mjs",
+    "test": "node --experimental-strip-types src/catalog.test.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
