@@ -25,4 +25,5 @@ dist-ssr
 
 # generated catalog
 public/catalog.json
+public/catalog-extra.json
 .cache

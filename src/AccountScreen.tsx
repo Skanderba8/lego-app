@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, useSyncExternalStore } from 'react'
 import type { Catalog } from './catalog'
-import { db } from './db'
+import { db, type Line } from './db'
+import { download, rebrickableCsv, richCsv } from './export'
 import { setLite, useLite, weakDevice, type Lite } from './prefs'
 import { clearDevice, getStatus, signIn, signOut, signUp, subscribe, sync } from './sync'
 
@@ -55,9 +56,15 @@ function SignIn() {
 
 const LITE: [Lite, string][] = [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]
 
-export function AccountScreen({ online, catalog }: { online: boolean; catalog?: Catalog }) {
+export function AccountScreen({ online, catalog, owned }: { online: boolean; catalog?: Catalog; owned: Line[] }) {
   const { s, text } = useSyncInfo()
   const lite = useLite()
+  const [exporting, setExporting] = useState(false)
+  const day = new Date().toISOString().slice(0, 10)
+  const exportRich = async () => {
+    setExporting(true)
+    try { download(`bucket-parts-${day}.csv`, await richCsv(owned, catalog)) } finally { setExporting(false) }
+  }
 
   return (
     <section className="screen" aria-labelledby="acc-title">
@@ -85,6 +92,18 @@ export function AccountScreen({ online, catalog }: { online: boolean; catalog?: 
             {LITE.map(([v, l]) => <button key={v} role="radio" aria-checked={lite === v} onClick={() => setLite(v)}>{l}</button>)}
           </div>
         </div>
+      </div>
+
+      <h3 className="label pad">Export</h3>
+      <div className="card group">
+        <button className="kvrow act" disabled={!owned.length || exporting} onClick={exportRich}>
+          <span>Full parts list<small>Every part and colour with names, sizes, colour values, element ids and images. For spreadsheets and build ideas.</small></span>
+          <b>{exporting ? 'Preparing…' : 'CSV'}</b>
+        </button>
+        <button className="kvrow act" disabled={!owned.length} onClick={() => download(`bucket-rebrickable-${day}.csv`, rebrickableCsv(owned))}>
+          <span>Rebrickable parts list<small>Import it in Rebrickable to see which sets and MOCs you can build.</small></span>
+          <b>CSV</b>
+        </button>
       </div>
 
       <h3 className="label pad">This device</h3>

@@ -11,6 +11,7 @@ export default defineConfig({
       workbox: {
         // catalog.json is precached, so a new deploy (new catalog) updates it and it works offline
         globPatterns: ['**/*.{js,css,html,svg,png,json,woff2}'],
+        globIgnores: ['catalog-extra.json'], // export-only, fetched on demand
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         runtimeCaching: [
           {

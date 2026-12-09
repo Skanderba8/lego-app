@@ -24,3 +24,16 @@ assert.equal(s.uniqueParts, 1)
 assert.deepEqual(s.owned.map(l => `${l.part}/${l.color}=${l.qty}`), ['3001/0=2', '3001/4=15'])
 assert.deepEqual(s.recent, ['3001', '3003'])
 console.log('inventory summary ok')
+
+const { richCsv, rebrickableCsv } = await import('./export.ts')
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ pc: { '3001|4': '300121', '3040b|4': ['304026', '-'] }, base: {}, similar: { '3040b': ['3040a'] }, material: {} }) })
+const cat2 = {
+  byNum: new Map([['3001', { num: '3001', name: 'Brick 2 x 4', cat: 11, img: 'https://x/3001.jpg' }], ['3040b', { num: '3040b', name: 'Slope 45° 2 x 1, with Holder', cat: 20, img: '' }]]),
+  colors: new Map([[4, { id: 4, name: 'Red', rgb: 'C91A09', trans: false }]]),
+  cats: new Map([[11, 'Bricks'], [20, 'Bricks Sloped']]),
+}
+const out = (await richCsv([{ part: '3001', color: 4, qty: 15, last: 0 }, { part: '3040b', color: 4, qty: 2, last: 0 }], cat2)).slice(1).split('\r\n')
+assert.equal(out[1], '3001,Brick 2 x 4,Bricks,2 x 4,Plastic,4,Red,Reds,#C91A09,no,15,300121,,,https://cdn.rebrickable.com/media/parts/elements/300121.jpg,https://x/3001.jpg,https://rebrickable.com/parts/3001/,1970-01-01')
+assert.equal(out[2], '3040b,"Slope 45° 2 x 1, with Holder",Bricks Sloped,2 x 1,Plastic,4,Red,Reds,#C91A09,no,2,304026,,3040a,,,https://rebrickable.com/parts/3040b/,1970-01-01')
+assert.equal(rebrickableCsv([{ part: '3001', color: 4, qty: 15, last: 0 }]), 'Part,Color,Quantity\r\n3001,4,15\r\n')
+console.log('export ok')

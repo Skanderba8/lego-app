@@ -107,7 +107,7 @@ export default function App() {
       <main className="main">
         {!catalog && !error && <div className="loading glass">Loading catalog{bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : '…'}</div>}
         {route.view === 'account' ? (
-          <AccountScreen online={online} catalog={catalog} />
+          <AccountScreen online={online} catalog={catalog} owned={inv.owned} />
         ) : (
           <PartsScreen catalog={catalog} {...inv} selected={wide && route.sheet === 'part' ? route.part : undefined} />
         )}

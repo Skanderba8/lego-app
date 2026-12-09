@@ -10,6 +10,7 @@ import { join } from 'node:path'
 const BASE = 'https://cdn.rebrickable.com/media/downloads/'
 const IMG_PREFIX = 'https://cdn.rebrickable.com/media/'
 const OUT = 'public/catalog.json'
+const EXTRA = 'public/catalog-extra.json' // only fetched when exporting, so the app's startup file stays small
 const SKIP_COLORS = new Set([-1, 9999]) // [Unknown], [No Color/Any Color]
 const src = process.env.CATALOG_SRC
 
@@ -62,26 +63,58 @@ async function build() {
   await rows('part_categories.csv.gz', r => cats.push([Number(r.id), r.name]))
 
   const parts = new Map() // part_num -> { name, cat, img, colors:Set }
-  await rows('parts.csv.gz', r => parts.set(r.part_num, { name: r.name, cat: Number(r.part_cat_id), img: '', colors: new Set() }))
+  const material = {} // part_num -> material, only when not plain plastic
+  await rows('parts.csv.gz', r => {
+    parts.set(r.part_num, { name: r.name, cat: Number(r.part_cat_id), img: '', colors: new Set() })
+    if (r.part_material && r.part_material !== 'Plastic') material[r.part_num] = r.part_material
+  })
 
-  const addColor = (p, c, img) => {
+  // Per part+colour extras for the export: LEGO element id and a colour-specific image.
+  const pc = {} // "part|color" -> [elementId, img]; img '' = elements/<id>.jpg, 'L' = ldraw/<color>/<part>.png
+  const addColor = (p, c, img, el) => {
     const part = parts.get(p), id = Number(c)
     if (!part || SKIP_COLORS.has(id)) return
     part.colors.add(id)
-    if (!part.img && img?.startsWith(IMG_PREFIX)) part.img = img.slice(IMG_PREFIX.length)
+    const path = img?.startsWith(IMG_PREFIX) ? img.slice(IMG_PREFIX.length) : ''
+    if (!part.img && path) part.img = path
+    const x = (pc[`${p}|${id}`] ??= ['', ''])
+    if (el && (!x[0] || Number(el) > Number(x[0]))) x[0] = el // newest element id
+    if (path && !x[1]) x[1] = path
   }
   await rows('inventory_parts.csv.gz', r => addColor(r.part_num, r.color_id, r.img_url))
-  await rows('elements.csv.gz', r => addColor(r.part_num, r.color_id))
+  await rows('elements.csv.gz', r => addColor(r.part_num, r.color_id, '', r.element_id))
+  for (const [k, x] of Object.entries(pc)) {
+    const [p, c] = k.split('|')
+    x[0] ||= x[1].match(/^parts\/elements\/(\d+)\.jpg$/)?.[1] ?? ''
+    if (!x[0] && !x[1]) { delete pc[k]; continue }
+    if (x[1] === `parts/elements/${x[0]}.jpg`) x[1] = ''
+    else if (x[1] === `parts/ldraw/${c}/${p}.png`) x[1] = 'L'
+    else if (!x[1]) x[1] = '-' // no colour image known
+    pc[k] = x[1] ? x : x[0]
+  }
 
+  // Printed/patterned parts point to their plain base; molds and alternates are interchangeable.
+  const base = {}, similar = {}
+  const link = (a, b) => ((similar[a] ??= []).push(b), (similar[b] ??= []).push(a))
+  await rows('part_relationships.csv.gz', r => {
+    if (r.rel_type === 'P' || r.rel_type === 'T') base[r.child_part_num] ??= r.parent_part_num
+    else if (r.rel_type === 'M' || r.rel_type === 'A') link(r.child_part_num, r.parent_part_num)
+  })
+
+  const version = new Date().toISOString().slice(0, 10)
   const list = [...parts].map(([num, p]) => [num, p.name, p.cat, p.img, [...p.colors].sort((a, b) => a - b)])
-  return { version: new Date().toISOString().slice(0, 10), imgBase: IMG_PREFIX, colors, cats, parts: list }
+  return [
+    { version, imgBase: IMG_PREFIX, colors, cats, parts: list },
+    { version, pc, base, similar, material },
+  ]
 }
 
 try {
-  const catalog = await build()
+  const [catalog, extra] = await build()
   mkdirSync('public', { recursive: true })
   writeFileSync(OUT, JSON.stringify(catalog))
-  console.log(`catalog ${catalog.version}: ${catalog.parts.length} parts, ${catalog.colors.length} colors, ${catalog.cats.length} categories`)
+  writeFileSync(EXTRA, JSON.stringify(extra))
+  console.log(`catalog ${catalog.version}: ${catalog.parts.length} parts, ${catalog.colors.length} colors, ${catalog.cats.length} categories; extra ${Object.keys(extra.pc).length} part-colours`)
 } catch (err) {
   if (existsSync(OUT) && !process.env.CI) console.warn(`catalog not rebuilt (${err.message}); keeping existing ${OUT}`)
   else { console.error(`catalog build failed: ${err.message}`); process.exit(1) }

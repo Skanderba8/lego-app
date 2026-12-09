@@ -240,6 +240,9 @@ button.row:hover { background: var(--chip); }
 .signin { display: grid; gap: 10px; padding: 14px 16px 16px; }
 .signin .hint { margin: 0; }
 .danger { color: var(--red); font-weight: 550; }
+.kvrow.act span { color: var(--ink); }
+.kvrow.act small { color: var(--mute); }
+.kvrow.act b { flex: none; font: 600 12px/1 "Geist Mono", monospace; padding: 7px 10px; border-radius: 99px; background: var(--chip); }
 .seg { display: inline-flex; flex: none; padding: 3px; gap: 2px; border-radius: 12px; background: var(--chip); }
 .seg button { height: 34px; padding: 0 12px; border-radius: 9px; font-weight: 550; font-size: 13.5px; color: var(--mute); }
 .seg button[aria-checked='true'] { background: var(--solid); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
