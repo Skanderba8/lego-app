@@ -2,12 +2,16 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEv
 import { popular, search, type Catalog, type Color, type Part } from './catalog'
 import { byShade, FAMILIES, info, type Family } from './colors'
 import { logPiece, undo, type Line } from './db'
+import { closeSheet } from './route'
 import { identify, type PhotoResult } from './photo'
 import { Dot, Icon, PartImg, showToast, useOnline } from './ui'
 
-type Props = { catalog?: Catalog; error?: string; recent: string[]; owned: Line[]; initial?: string; focus?: boolean }
+type Props = { catalog?: Catalog; error?: string; recent: string[]; owned: Line[]; initial?: string; remove?: boolean; focus?: boolean }
 
-export function AddPanel({ catalog, error, recent, owned, initial, focus }: Props) {
+// Only desktops get the search box focused for them; on phones the keyboard would cover the list.
+const finePointer = matchMedia('(pointer: fine)')
+
+export function AddPanel({ catalog, error, recent, owned, initial, remove, focus }: Props) {
   const [query, setQuery] = useState('')
   const [part, setPart] = useState<Part | undefined>(() => (initial ? catalog?.byNum.get(initial) : undefined))
   const [photo, setPhoto] = useState<{ url: string; busy?: boolean; error?: string; result?: PhotoResult }>()
@@ -33,7 +37,7 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
     if (initial && catalog) setPart(catalog.byNum.get(initial))
   }, [initial, catalog])
   useEffect(() => {
-    if (focus && !part) input.current?.focus({ preventScroll: true })
+    if (focus && !part && finePointer.matches) input.current?.focus({ preventScroll: true })
   }, [focus, part])
 
   const deferred = useDeferredValue(query)
@@ -54,9 +58,11 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
         catalog={catalog}
         hint={photo?.result?.color}
         owned={owned.filter(l => l.part === part.num)}
+        remove={remove}
+        onDone={() => (initial ? closeSheet() : setPart(undefined))}
         onBack={() => {
           setPart(undefined)
-          requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
+          if (finePointer.matches) requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
         }}
       />
     )
@@ -157,30 +163,49 @@ function PhotoMatches({ photo, catalog, qty, onPick, onClose, onRetry }: PhotoPr
   )
 }
 
-function Picker({ part, catalog, owned, hint, onBack }: { part: Part; catalog: Catalog; owned: Line[]; hint?: Color; onBack: () => void }) {
+// Colours most parts come in, most common first: shown as big named buttons so picking is one tap.
+const COMMON = [0, 15, 71, 72, 4, 1, 14, 19, 70, 2, 25, 28, 320, 272, 47, 288]
+
+type PickerProps = { part: Part; catalog: Catalog; owned: Line[]; hint?: Color; remove?: boolean; onBack: () => void; onDone: () => void }
+
+function Picker({ part, catalog, owned, hint, remove: startRemove, onBack, onDone }: PickerProps) {
   const ownedQty = new Map(owned.map(l => [l.color, l.qty]))
   const all = useMemo(() => [...catalog.colors.values()].sort(byShade), [catalog])
   const known = useMemo(() => part.colors.map(id => catalog.colors.get(id)!).filter(Boolean).sort(byShade), [part, catalog])
   const families = useMemo(() => FAMILIES.filter(f => all.some(c => info(c).family === f)), [all])
+  const [remove, setRemove] = useState(!!startRemove && owned.length > 0)
+  const [more, setMore] = useState(false)
   const [tab, setTab] = useState<'part' | Family>(known.length ? 'part' : 'Reds')
-  const [color, setColor] = useState<number | undefined>(owned.length === 1 ? owned[0].color : undefined)
+  const [color, setColor] = useState<number | undefined>(owned.length === 1 ? owned[0].color : hint?.id)
   const [count, setCount] = useState(1)
   const [touched, setTouched] = useState(false) // the first +5 sets the count instead of adding to 1
   const [keep, setKeep] = useState(false)
-  const change = (f: (c: number) => number) => (setCount(c => Math.max(0, Math.min(99999, f(c)))), setTouched(true))
-  const shown = tab === 'part' ? known : all.filter(c => info(c).family === tab)
   const picked = color === undefined ? undefined : catalog.colors.get(color)
-  const ready = picked && count > 0
+  const have = picked ? (ownedQty.get(picked.id) ?? 0) : 0
+  const max = remove ? have : 99999
+  const change = (f: (c: number) => number) => (setCount(c => Math.max(0, Math.min(max, f(c)))), setTouched(true))
+  const ready = !!picked && count > 0 && count <= max
+
+  // Quick picks: colours you own first, then common colours this part comes in (or any common colour).
+  const quick = useMemo(() => {
+    const ids = [...owned.map(l => l.color)]
+    const fits = part.colors.length ? COMMON.filter(id => part.colors.includes(id)) : COMMON
+    for (const id of fits) if (!ids.includes(id) && ids.length < 8) ids.push(id)
+    if (color !== undefined && !ids.includes(color)) ids.unshift(color)
+    return ids.map(id => catalog.colors.get(id)).filter(c => !!c)
+  }, [owned, part, catalog, color])
+  const choices = remove ? owned.map(l => catalog.colors.get(l.color)).filter(c => !!c) : quick
+  const shown = tab === 'part' ? known : all.filter(c => info(c).family === tab)
 
   const save = async () => {
     if (!ready) return
-    const ev = await logPiece(part.num, picked.id, count)
-    showToast(`Added ${count} × ${part.label}, ${picked.name}`, { label: 'Undo', run: () => void undo(ev) })
+    const ev = await logPiece(part.num, picked.id, remove ? -count : count)
+    showToast(`${remove ? 'Removed' : 'Added'} ${count} × ${part.label}, ${picked.name}`, { label: 'Undo', run: () => void undo(ev) })
     if (keep) {
       setColor(undefined)
       setCount(1)
       setTouched(false)
-    } else onBack()
+    } else onDone()
   }
 
   // Keyboard: arrows move through colours, digits type the count, Enter saves.
@@ -195,19 +220,16 @@ function Picker({ part, catalog, owned, hint, onBack }: { part: Part; catalog: C
     else if (e.key === 'Enter' && (t.tagName !== 'BUTTON' || t.getAttribute('role') === 'radio')) {
       e.preventDefault()
       save()
-    }
-    else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && t.getAttribute('role') === 'radio') {
+    } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && t.getAttribute('role') === 'radio') {
       e.preventDefault()
-      const i = shown.findIndex(c => c.id === color)
-      const next = shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)))]
-      if (next) {
-        setColor(next.id)
-        requestAnimationFrame(() => (document.querySelector(`[data-cid="${next.id}"]`) as HTMLElement | null)?.focus())
-      }
+      const list = [...t.parentElement!.querySelectorAll<HTMLElement>('[role=radio]')]
+      const next = list[Math.max(0, Math.min(list.length - 1, list.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1)))]
+      next?.focus()
+      next?.click()
     }
   }
 
-  const swatch = (c: (typeof shown)[number], named: boolean) => (
+  const swatch = (c: Color, named: boolean) => (
     <button
       key={c.id}
       data-cid={c.id}
@@ -215,7 +237,7 @@ function Picker({ part, catalog, owned, hint, onBack }: { part: Part; catalog: C
       aria-checked={color === c.id}
       aria-label={c.name}
       title={c.name}
-      tabIndex={color === c.id || (color === undefined && c === shown[0]) ? 0 : -1}
+      tabIndex={color === c.id ? 0 : -1}
       className={named ? 'tile' : 'sw'}
       onClick={() => setColor(c.id)}
     >
@@ -232,62 +254,68 @@ function Picker({ part, catalog, owned, hint, onBack }: { part: Part; catalog: C
   return (
     <div className="picker" onKeyDown={keys}>
       <div className="picked">
-        <PartImg part={part} color={picked} size={56} />
+        <PartImg part={part} color={picked} size={64} />
         <span className="meta">
           <span className="nm big">{part.label}</span>
-          <span className="sub"><span className="mono">{part.num}</span> · {catalog.cats.get(part.cat) ?? 'Other'}{owned.length ? ` · you own ${owned.length} colour${owned.length > 1 ? 's' : ''}` : ''}</span>
+          <span className="sub"><span className="mono">{part.num}</span>{owned.length ? ` · you have ${owned.reduce((n, l) => n + l.qty, 0)}` : ''}</span>
         </span>
         <button className="tlink" onClick={onBack}>Change</button>
       </div>
 
-      <div className="label row-label">
-        <span>Colour</span>
-        <b>{picked ? <><Dot color={picked} /> {picked.name}</> : 'Pick one'}</b>
+      <div className="seg wide" role="radiogroup" aria-label="Add or remove">
+        <button role="radio" aria-checked={!remove} onClick={() => setRemove(false)}>Add</button>
+        <button role="radio" aria-checked={remove} disabled={!owned.length} onClick={() => (setRemove(true), setColor(owned.length === 1 ? owned[0].color : owned.some(l => l.color === color) ? color : undefined))}>Remove</button>
       </div>
-      {hint && color !== hint.id && (
+
+      {hint && !remove && color !== hint.id && (
         <button className="suggest" onClick={() => setColor(hint.id)}>
           <Dot color={hint} size={14} /> Photo looks like <b>{hint.name}</b><span className="tlink">Use</span>
         </button>
       )}
-      <div className="chips scroll-x" role="tablist" aria-label="Colour group">
-        {known.length > 0 && (
-          <button role="tab" aria-selected={tab === 'part'} className="chip" onClick={() => setTab('part')}>This part · {known.length}</button>
-        )}
-        {families.map(f => (
-          <button key={f} role="tab" aria-selected={tab === f} className="chip" onClick={() => setTab(f)}>{f}</button>
-        ))}
-      </div>
-      <div className={tab === 'part' ? 'swatches' : 'tiles'} role="radiogroup" aria-label="Colour">
-        {shown.map(c => swatch(c, tab !== 'part'))}
-      </div>
-      {tab === 'part' && <p className="hint">Colours this part was made in, shades side by side. Pick a group above for every shade.</p>}
+      <h3 className="label">{remove ? 'Colour to remove from' : owned.length ? 'Your colours and common ones' : 'Common colours'}</h3>
+      <div className="tiles" role="radiogroup" aria-label="Colour">{choices.map(c => swatch(c, true))}</div>
 
-      <div className="label row-label">
-        <span>Count</span>
-        {picked && <span>{ownedQty.get(picked.id) ?? 0} owned</span>}
-      </div>
-      <div className="stepper">
-        <button className="btn" onClick={() => change(n => n - 1)} aria-label="Minus one"><Icon name="minus" size={20} /></button>
-        <input
-          inputMode="numeric"
-          aria-label="Count"
-          value={count}
-          onFocus={e => e.target.select()}
-          onChange={e => change(() => Number(e.target.value.replace(/\D/g, '')) || 0)}
-        />
-        <button className="btn" onClick={() => change(n => n + 1)} aria-label="Plus one"><Icon name="plus" size={20} /></button>
-      </div>
-      <div className="quick">
-        {[5, 10, 25].map(n => <button key={n} className="btn" onClick={() => change(c => (touched ? c + n : n))}>+{n}</button>)}
-      </div>
+      {!remove && (more ? (
+        <>
+          <div className="chips scroll-x more" role="tablist" aria-label="Colour group">
+            {known.length > 0 && (
+              <button role="tab" aria-selected={tab === 'part'} className="chip" onClick={() => setTab('part')}>This part · {known.length}</button>
+            )}
+            {families.map(f => (
+              <button key={f} role="tab" aria-selected={tab === f} className="chip" onClick={() => setTab(f)}>{f}</button>
+            ))}
+          </div>
+          <div className={tab === 'part' ? 'swatches' : 'tiles'} role="radiogroup" aria-label="All colours">
+            {shown.map(c => swatch(c, tab !== 'part'))}
+          </div>
+        </>
+      ) : (
+        <button className="morebtn" onClick={() => setMore(true)}>More colours{known.length ? ` (${known.length} for this part)` : ''}</button>
+      ))}
 
-      <button className="primary" disabled={!ready} onClick={save}>
-        {ready ? `Add ${count} piece${count > 1 ? 's' : ''}` : picked ? 'Set a count' : 'Pick a colour'}
-      </button>
-      <label className="check">
-        <input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} />
-        Keep this part after saving, for more colours
-      </label>
+      <div className="dock">
+        <div className="countrow">
+          <button className="btn" onClick={() => change(n => n - 1)} aria-label="Minus one"><Icon name="minus" size={20} /></button>
+          <input
+            inputMode="numeric"
+            aria-label="Count"
+            value={count}
+            onFocus={e => e.target.select()}
+            onChange={e => change(() => Number(e.target.value.replace(/\D/g, '')) || 0)}
+          />
+          <button className="btn" onClick={() => change(n => n + 1)} aria-label="Plus one"><Icon name="plus" size={20} /></button>
+          {(remove ? [have] : [5, 10]).filter(n => n > 0).map(n => (
+            <button key={n} className="btn small" onClick={() => change(c => (remove ? n : touched ? c + n : n))}>{remove ? 'All' : `+${n}`}</button>
+          ))}
+        </div>
+        <button className={remove ? 'primary danger-bg' : 'primary'} disabled={!ready} onClick={save}>
+          {!picked ? 'Pick a colour' : !ready ? (remove && count > have ? `You have ${have}` : 'Set a count') : `${remove ? 'Remove' : 'Add'} ${count} ${picked.name}`}
+        </button>
+        <label className="check">
+          <input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} />
+          Stay on this part after saving
+        </label>
+      </div>
     </div>
   )
 }

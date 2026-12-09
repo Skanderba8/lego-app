@@ -64,12 +64,13 @@ export default function App() {
 
   const add = (
     <AddPanel
-      key={route.sheet === 'add' ? (route.part ?? 'add') : 'idle'}
+      key={route.sheet === 'add' ? `${route.remove ? 'r' : 'a'}${route.part ?? ''}` : 'idle'}
       catalog={catalog}
       error={error}
       recent={inv.recent}
       owned={inv.owned}
       initial={route.sheet === 'add' ? route.part : undefined}
+      remove={route.remove}
       focus={route.sheet === 'add'}
     />
   )

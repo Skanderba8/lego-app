@@ -2,10 +2,11 @@ import Dexie from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Catalog } from './catalog'
 import { byShade } from './colors'
-import { db, logPiece } from './db'
+import { db, logPiece, undo } from './db'
 import { when } from './PartsScreen'
 import { go } from './route'
-import { Dot, Icon, PartImg } from './ui'
+import { Dot, Icon, PartImg, showToast } from './ui'
+import { useState } from 'react'
 
 export function PartDetail({ catalog, num }: { catalog?: Catalog; num: string }) {
   const events = useLiveQuery(
@@ -37,12 +38,14 @@ export function PartDetail({ catalog, num }: { catalog?: Catalog; num: string })
         {history[0] && <div><b>{when(history[0].at)}</b><span>last change</span></div>}
       </div>
 
-      <div className="label row-label">
-        <span>Owned colours</span>
-        <button className="tlink" onClick={() => go(`#add/${encodeURIComponent(num)}`)}><Icon name="plus" size={16} /> Add colour</button>
+      <div className="pair actions2">
+        <button className="primary" onClick={() => go(`#add/${encodeURIComponent(num)}`)}><Icon name="plus" size={18} /> Add</button>
+        <button className="secondary" disabled={!colors.length} onClick={() => go(`#remove/${encodeURIComponent(num)}`)}><Icon name="minus" size={18} /> Remove</button>
       </div>
+
+      <h3 className="label">Your colours</h3>
       {colors.length === 0 ? (
-        <p className="hint">None owned right now.</p>
+        <p className="hint">None in your bucket right now.</p>
       ) : (
         <ul className="list card">
           {colors.map(({ c, id, q }) => (
@@ -51,8 +54,18 @@ export function PartDetail({ catalog, num }: { catalog?: Catalog; num: string })
               <span className="meta"><span className="nm">{c?.name ?? `Colour ${id}`}</span></span>
               <span className="mini">
                 <button className="btn" aria-label={`One fewer ${c?.name ?? ''}`} onClick={() => logPiece(num, id, -1)}><Icon name="minus" size={16} /></button>
-                <span className="q">{q.toLocaleString()}</span>
+                <Qty q={q} onSet={n => n !== q && logPiece(num, id, n - q)} />
                 <button className="btn" aria-label={`One more ${c?.name ?? ''}`} onClick={() => logPiece(num, id, 1)}><Icon name="plus" size={16} /></button>
+                <button
+                  className="btn del"
+                  aria-label={`Remove all ${c?.name ?? ''}`}
+                  onClick={async () => {
+                    const ev = await logPiece(num, id, -q)
+                    showToast(`Removed ${q} × ${part?.label ?? num}, ${c?.name ?? ''}`, { label: 'Undo', run: () => void undo(ev) })
+                  }}
+                >
+                  <Icon name="trash" size={16} />
+                </button>
               </span>
             </li>
           ))}
@@ -78,5 +91,23 @@ export function PartDetail({ catalog, num }: { catalog?: Catalog; num: string })
         </>
       )}
     </div>
+  )
+}
+
+// Tap the number to type an exact count.
+function Qty({ q, onSet }: { q: number; onSet: (n: number) => void }) {
+  const [v, setV] = useState<string>()
+  const done = () => (v !== undefined && onSet(Math.max(0, Number(v) || 0)), setV(undefined))
+  return (
+    <input
+      className="q qty"
+      inputMode="numeric"
+      aria-label="Count"
+      value={v ?? q}
+      onFocus={e => (setV(String(q)), e.target.select())}
+      onChange={e => setV(e.target.value.replace(/\D/g, ''))}
+      onBlur={done}
+      onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+    />
   )
 }

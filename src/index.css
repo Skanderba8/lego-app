@@ -220,7 +220,7 @@ button.row:hover { background: var(--chip); }
 .quick .btn { height: 40px; font-size: 14px; }
 
 /* Part detail */
-.hero { height: 180px; border-radius: 24px; display: grid; place-items: center; margin-bottom: 14px; }
+.hero { height: 140px; border-radius: 24px; display: grid; place-items: center; margin-bottom: 14px; }
 .hero { overflow: hidden; }
 .hero .pimg { background: none; box-shadow: none; }
 .hero .pimg.photo { background: #ecebe7; width: 100% !important; height: 100% !important; border-radius: 0; }
@@ -273,3 +273,24 @@ button.row:hover { background: var(--chip); }
 .suggest { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--chip); font-size: 14px; text-align: left; }
 .suggest b { font-weight: 600; }
 .suggest .tlink { margin-left: auto; padding: 0; }
+
+/* Add and remove: one-tap colours, count and save docked at the bottom */
+.seg.wide { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-top: 14px; }
+.seg.wide button { height: 38px; }
+.picker .tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.morebtn { width: 100%; margin-top: 8px; height: 44px; border-radius: 12px; color: var(--mute); font-weight: 550; border: 1px dashed var(--line); }
+.chips.more { margin: 12px -16px 10px; }
+.dock { position: sticky; bottom: 0; z-index: 2; margin: 16px -16px calc(-24px - var(--safe-b)); padding: 12px 16px calc(12px + var(--safe-b)); background: var(--glass-strong); backdrop-filter: var(--blur); box-shadow: 0 -1px 0 var(--line); }
+.dock .primary { margin-top: 10px; }
+.dock .check { margin-top: 10px; font-size: 13.5px; }
+.countrow { display: flex; gap: 8px; }
+.countrow input { flex: 1; width: 0; height: 48px; border: 0; border-radius: 14px; background: var(--chip); text-align: center; font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.countrow .btn { height: 48px; min-width: 48px; }
+.countrow .btn.small { min-width: 52px; font-size: 14px; }
+.danger-bg { background: #c8321c; }
+.actions2 { margin-top: 16px; }
+.actions2 .primary, .actions2 .secondary { height: 46px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.qty { width: 52px; height: 36px; border: 0; border-radius: 10px; background: transparent; text-align: center; font-size: 15px; }
+.qty:focus { background: var(--chip); outline: 2px solid var(--ink); }
+.btn.del { color: var(--red); margin-left: 4px; }
+@media (min-width: 1024px) { .insp .dock { margin: 16px -20px -20px; padding: 12px 20px 16px; } .chips.more { margin-inline: 0; } }
