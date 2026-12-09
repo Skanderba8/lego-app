@@ -9,7 +9,7 @@ import { db, summarize } from './db'
 import { PartDetail } from './PartDetail'
 import { PartsScreen } from './PartsScreen'
 import { closeSheet, go, useRoute } from './route'
-import { Dot, Icon, Sheet, Toasts, useMedia, useOnline } from './ui'
+import { Dot, Icon, Sheet, Toasts, useMedia, useOnline, Zoom } from './ui'
 
 function useCatalog() {
   const [state, setState] = useState<{ catalog?: Catalog; error?: string; bytes: number }>({ bytes: 0 })
@@ -147,6 +147,7 @@ export default function App() {
         </>
       )}
       <Toasts />
+      <Zoom />
     </div>
   )
 }

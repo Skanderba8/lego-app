@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Catalog } from './catalog'
 import { logPiece, undo } from './db'
 import { partColors, type Found } from './photo'
-import { Dot, Icon, showToast } from './ui'
+import { Dot, hold, Icon, PartImg, showToast } from './ui'
 
 // Review list for a photo of several parts: every row is editable (part, colour, count) and one tap logs them all.
 export function PhotoReview({ found, catalog, onDone }: { found: Found[]; catalog: Catalog; onDone: () => void }) {
@@ -26,7 +26,8 @@ export function PhotoReview({ found, catalog, onDone }: { found: Found[]; catalo
           const colors = partColors(catalog, r.part)
           return (
             <li key={r.key} className={r.part ? undefined : 'unknown'}>
-              <img className="cut" src={r.img} alt="" />
+              <img className="cut" src={r.img} alt="Your piece" {...hold({ srcs: [r.img, r.part?.img ?? ''].filter(Boolean), title: `Your piece ${r.nums.map(n => `#${n}`).join(', ')}`, sub: r.part ? `Matched: ${r.part.label} · ${r.part.num}` : 'Not recognised' })} />
+              {r.part && <span className="ref"><PartImg part={r.part} color={r.color} size={56} /></span>}
               {r.part ? (
                 <label className="pick">
                   <span className="sr-only">Part</span>
@@ -40,12 +41,12 @@ export function PhotoReview({ found, catalog, onDone }: { found: Found[]; catalo
                     {r.matches.map(m => <option key={m.part!.num} value={m.part!.num}>{m.part!.label} · {m.part!.num}</option>)}
                   </select>
                   <span className="nm">{r.part.label}</span>
-                  <span className="sub"><span className="mono">{r.part.num}</span>{r.matches.length > 1 && ' · tap to change'}</span>
+                  <span className="sub">{r.nums.map(n => `#${n}`).join(' ')} · <span className="mono">{r.part.num}</span>{r.matches.length > 1 && ' · tap to change'}</span>
                 </label>
               ) : (
                 <span className="meta">
                   <span className="nm">Not recognised</span>
-                  <span className="sub">Log this one with search</span>
+                  <span className="sub">{r.nums.map(n => `#${n}`).join(' ')} · log it with search</span>
                 </span>
               )}
               <button className="iconbtn x" onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))} aria-label="Leave this one out"><Icon name="close" size={16} /></button>

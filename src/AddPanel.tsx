@@ -5,7 +5,7 @@ import { logPiece, undo, type Line } from './db'
 import { closeSheet } from './route'
 import { findPieces, identify, identifyMany, readPhoto, type Found, type PhotoResult } from './photo'
 import { PhotoReview } from './PhotoReview'
-import { Dot, Icon, PartImg, showToast, useOnline } from './ui'
+import { Dot, hold, Icon, PartImg, showToast, useOnline } from './ui'
 
 type Props = { catalog?: Catalog; error?: string; recent: string[]; owned: Line[]; initial?: string; remove?: boolean; focus?: boolean }
 
@@ -30,12 +30,12 @@ export function AddPanel({ catalog, error, recent, owned, initial, remove, focus
     const set = (next: Photo) => setPhoto(p => (p?.url === url ? next : p))
     try {
       const bmp = await readPhoto(file)
-      const pieces = findPieces(bmp)
+      const { pieces, marked } = findPieces(bmp)
       if (pieces.length > 1) {
-        set({ url, busy: true, progress: [0, pieces.length] })
-        const found = await identifyMany(pieces, catalog, n => set({ url, busy: true, progress: [n, pieces.length] }))
-        set({ url, found })
-      } else set({ url, result: await identify(bmp, catalog) })
+        set({ url, marked, busy: true, progress: [0, pieces.length] })
+        const found = await identifyMany(pieces, catalog, n => set({ url, marked, busy: true, progress: [n, pieces.length] }))
+        set({ url, marked, found })
+      } else set({ url, marked, result: await identify(bmp, catalog) })
       bmp.close()
     } catch (e) {
       setPhoto(p => (p?.url === url ? { url, error: (e as Error).message } : p))
@@ -126,7 +126,7 @@ export function AddPanel({ catalog, error, recent, owned, initial, remove, focus
   )
 }
 
-type Photo = { url: string; busy?: boolean; progress?: [number, number]; error?: string; result?: PhotoResult; found?: Found[] }
+type Photo = { url: string; marked?: string; busy?: boolean; progress?: [number, number]; error?: string; result?: PhotoResult; found?: Found[] }
 
 type PhotoProps = {
   photo: Photo
@@ -146,12 +146,12 @@ function PhotoMatches({ photo, catalog, qty, onPick, onClose, onRetry }: PhotoPr
     : photo.found ? `${n} piece${n === 1 ? '' : 's'}, ${photo.found.length} kind${photo.found.length === 1 ? '' : 's'}`
     : matches.length ? 'Best matches' : 'No match found'
   const sub = photo.error ?? (photo.busy ? 'Usually takes a few seconds.'
-    : photo.found ? 'Check each row, fix anything wrong, then add them all.'
-    : 'Tap the one you have. For several parts, spread them apart on a plain surface.')
+    : photo.found ? 'Hold the photo to see the numbered pieces. Fix anything wrong, then add them all.'
+    : 'Found one piece. Tap the match you have. For several, spread them apart on a plain surface.')
   return (
-    <section className="photo" aria-live="polite">
+    <section className="snap" aria-live="polite">
       <div className="photo-head">
-        <img src={photo.url} alt="Your photo" />
+        <img src={photo.marked ?? photo.url} alt="Your photo" {...hold({ srcs: [photo.marked ?? photo.url], title: photo.found ? 'Numbers match the rows below' : 'Your photo' })} />
         <span className="meta">
           <span className="nm">{title}</span>
           <span className="sub">{sub}</span>
@@ -163,7 +163,7 @@ function PhotoMatches({ photo, catalog, qty, onPick, onClose, onRetry }: PhotoPr
         {matches.map(m => (
           <li key={m.id}>
             <button className="row" disabled={!m.part} onClick={() => m.part && onPick(m.part)}>
-              <span className="pimg" style={{ width: 48, height: 48 }}><img src={m.img} alt="" loading="lazy" /></span>
+              <span className="pimg" style={{ width: 52, height: 52 }} {...hold({ srcs: [m.img], title: m.part?.label ?? m.name, sub: m.part?.num })}><img src={m.img} alt="" loading="lazy" /></span>
               <span className="meta">
                 <span className="nm">{m.part?.label ?? m.name}</span>
                 <span className="sub">

@@ -49,13 +49,74 @@ export function Icon({ name, size = 22 }: { name: keyof typeof paths; size?: num
 
 // Photo of the part in the given colour when known, else the catalog photo, else a drawn plate.
 // Photos sit on a light card with multiply blending, so white photo backgrounds disappear in both themes.
+// Press and hold an image to see it big. One hold at a time, so plain module state is enough.
+type Zoomed = { srcs: string[]; title?: string; sub?: string }
+let zoomed: Zoomed | undefined
+const zl = new Set<() => void>()
+const zemit = () => zl.forEach(l => l())
+let holdTimer = 0, held = false, x0 = 0, y0 = 0
+export function hold(z: Zoomed | undefined) {
+  if (!z?.srcs.length) return {}
+  const stop = () => clearTimeout(holdTimer)
+  return {
+    onPointerDown: (e: RPointerEvent) => {
+      held = false
+      x0 = e.clientX
+      y0 = e.clientY
+      stop()
+      holdTimer = window.setTimeout(() => {
+        held = true
+        navigator.vibrate?.(8)
+        zoomed = z
+        zemit()
+      }, 380)
+    },
+    onPointerMove: (e: RPointerEvent) => Math.hypot(e.clientX - x0, e.clientY - y0) > 10 && stop(),
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onPointerLeave: stop,
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+    // The tap that ends a hold must not also open the row underneath.
+    onClickCapture: (e: { preventDefault: () => void; stopPropagation: () => void }) => {
+      if (held) {
+        e.preventDefault()
+        e.stopPropagation()
+        held = false
+      }
+    },
+  }
+}
+export function Zoom() {
+  const z = useSyncExternalStore(l => (zl.add(l), () => zl.delete(l)), () => zoomed)
+  useEffect(() => {
+    if (!z) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation()
+      zoomed = undefined
+      zemit()
+    }
+    addEventListener('keydown', key, true)
+    return () => removeEventListener('keydown', key, true)
+  }, [z])
+  if (!z) return null
+  return (
+    <div className="zoom" role="dialog" aria-label={z.title ?? 'Image'} onClick={() => ((zoomed = undefined), zemit())}>
+      <figure>
+        <div className="imgs">{z.srcs.map(s => <img key={s} src={s} alt="" />)}</div>
+        {(z.title || z.sub) && <figcaption><b>{z.title}</b>{z.sub}</figcaption>}
+      </figure>
+    </div>
+  )
+}
+
 export function PartImg({ part, color, size = 52 }: { part?: Part; color?: Color; size?: number }) {
   const extra = useExtra()
   const srcs = [part && color ? colorInfo(extra, part.num, color.id)[1] : '', part?.img ?? ''].filter(Boolean)
   const [failed, setFailed] = useState<string[]>([])
   const src = srcs.find(s => !failed.includes(s))
   return (
-    <span className={src ? 'pimg photo' : 'pimg'} style={{ width: size, height: size }}>
+    <span className={src ? 'pimg photo' : 'pimg'} style={{ width: size, height: size }} {...hold(src ? { srcs: [src], title: part?.label, sub: [part?.num, color?.name].filter(Boolean).join(' · ') } : undefined)}>
       {src ? (
         <img key={src} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(f => [...f, src])} />
       ) : (
