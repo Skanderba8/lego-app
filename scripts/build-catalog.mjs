@@ -79,7 +79,9 @@ async function build() {
     if (!part.img && path) part.img = path
     const x = (pc[`${p}|${id}`] ??= ['', ''])
     if (el && (!x[0] || Number(el) > Number(x[0]))) x[0] = el // newest element id
-    if (path && !x[1]) x[1] = path
+    // Rebrickable sometimes reuses another colour's photo; only keep images of this colour.
+    const shown = path.match(/^parts\/(?:photos|ldraw)\/(\d+)\//)?.[1]
+    if (path && !x[1] && (!shown || Number(shown) === id)) x[1] = path
   }
   await rows('inventory_parts.csv.gz', r => addColor(r.part_num, r.color_id, r.img_url))
   await rows('elements.csv.gz', r => addColor(r.part_num, r.color_id, '', r.element_id))

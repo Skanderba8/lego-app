@@ -3,3 +3,4 @@ inventory_id,part_num,color_id,quantity,is_spare,img_url
 1,3001,15,1,False,
 1,3069b,47,1,False,https://cdn.rebrickable.com/media/parts/elements/306940.jpg
 1,3003,9999,1,False,
+1,3003,0,1,False,https://cdn.rebrickable.com/media/parts/photos/135/3003-135-x.jpg
