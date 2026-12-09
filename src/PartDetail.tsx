@@ -28,8 +28,9 @@ export function PartDetail({ catalog, num }: { catalog?: Catalog; num: string })
   return (
     <div className="detail">
       <div className="hero glass"><PartImg part={part} color={top} size={140} /></div>
-      <h2 className="title">{part?.name ?? num}</h2>
-      <p className="sub"><span className="mono">{num}</span>{part && ` · ${catalog?.cats.get(part.cat) ?? 'Other'}`}</p>
+      <h2 className="title">{part?.label ?? num}</h2>
+      <p className="sub"><span className="mono">{num}</span>{part && ` · ${catalog?.cats.get(part.cat) ?? 'Other'}`}{part && part.uses > 0 && ` · in ${part.uses.toLocaleString()} sets`}</p>
+      {part && part.name !== part.label && <p className="fullname">Catalog name: {part.name}</p>}
       <div className="kv">
         <div><b>{total.toLocaleString()}</b><span>pieces</span></div>
         <div><b>{colors.length}</b><span>colour{colors.length === 1 ? '' : 's'}</span></div>

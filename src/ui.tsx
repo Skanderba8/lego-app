@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import type { Color, Part } from './catalog'
+import { colorInfo, useExtra } from './extra'
 
 export function useMedia(query: string) {
   const [match, setMatch] = useState(() => matchMedia(query).matches)
@@ -45,13 +46,17 @@ export function Icon({ name, size = 22 }: { name: keyof typeof paths; size?: num
   )
 }
 
-// Catalog image when there is one, otherwise a drawn 2x2 plate in the line's colour.
-export function PartImg({ part, color, size = 40 }: { part?: Part; color?: Color; size?: number }) {
-  const [broken, setBroken] = useState(false)
+// Photo of the part in the given colour when known, else the catalog photo, else a drawn plate.
+// Photos sit on a light card with multiply blending, so white photo backgrounds disappear in both themes.
+export function PartImg({ part, color, size = 52 }: { part?: Part; color?: Color; size?: number }) {
+  const extra = useExtra()
+  const srcs = [part && color ? colorInfo(extra, part.num, color.id)[1] : '', part?.img ?? ''].filter(Boolean)
+  const [failed, setFailed] = useState<string[]>([])
+  const src = srcs.find(s => !failed.includes(s))
   return (
-    <span className="pimg" style={{ width: size, height: size }}>
-      {part?.img && !broken ? (
-        <img src={part.img} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+    <span className={src ? 'pimg photo' : 'pimg'} style={{ width: size, height: size }}>
+      {src ? (
+        <img key={src} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(f => [...f, src])} />
       ) : (
         <svg viewBox="0 0 40 40" width="70%" height="70%" aria-hidden="true">
           <rect x="4" y="7" width="32" height="30" rx="4" fill={color ? `#${color.rgb}` : 'currentColor'} opacity={color ? 1 : 0.25} />

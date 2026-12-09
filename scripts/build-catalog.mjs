@@ -103,6 +103,19 @@ async function build() {
     pc[k] = x[1] ? x : x[0]
   }
 
+  // Default picture: many first photos are white parts on white, so prefer a strong, visible colour.
+  const PREF = [4, 1, 71, 2, 72, 25, 14, 0, 19, 28, 70] // red, blue, light bluish gray, green, dark bluish gray, orange, yellow, black, tan, dark tan, reddish brown
+  const imgOf = (p, c) => {
+    const x = pc[`${p}|${c}`]
+    if (x === undefined) return ''
+    if (typeof x === 'string') return `parts/elements/${x}.jpg`
+    return x[1] === '' ? `parts/elements/${x[0]}.jpg` : x[1] === 'L' ? `parts/ldraw/${c}/${p}.png` : x[1] === '-' ? '' : x[1]
+  }
+  for (const [num, p] of parts) {
+    const c = PREF.find(c => p.colors.has(c) && imgOf(num, c))
+    if (c !== undefined) p.img = imgOf(num, c)
+  }
+
   // Printed/patterned parts point to their plain base; molds and alternates are interchangeable.
   const base = {}, similar = {}
   const link = (a, b) => ((similar[a] ??= []).push(b), (similar[b] ??= []).push(a))

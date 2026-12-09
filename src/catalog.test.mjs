@@ -1,10 +1,11 @@
 // Quick check of normalize/search ranking: node --experimental-strip-types src/catalog.test.mjs
 import assert from 'node:assert/strict'
-import { normalize, search } from './catalog.ts'
+import { makePart, normalize, search } from './catalog.ts'
+import { label } from './names.ts'
 
 assert.equal(normalize('Brick 2 x 4'), 'brick 2x4')
 assert.equal(normalize('2X4  brick'), '2x4 brick')
-const mk = (num, name, colors) => ({ num, name, cat: 11, img: '', colors, key: normalize(`${name} ${num}`) })
+const mk = (num, name, colors, uses = 0) => makePart(num, name, 11, '', colors, uses)
 const cat = { parts: [
   mk('3001', 'Brick 2 x 4', [0, 1, 2, 3, 4, 5]),
   mk('3001pr0001', 'Brick 2 x 4 with Print', [1]),
@@ -14,6 +15,22 @@ const cat = { parts: [
 assert.deepEqual(search(cat, '2x4 brick').map(p => p.num), ['3001', '3001pr0001'])
 assert.deepEqual(search(cat, '3001').map(p => p.num)[0], '3001')
 assert.deepEqual(search(cat, 'brick 1 x 4').map(p => p.num), ['3010'])
+// Common parts beat rare ones with the same words; nicknames are searchable.
+const cat3 = { parts: [
+  mk('62462', 'Technic Pin Connector Round [Slotted]', [0], 1522),
+  mk('2780', 'Technic Pin with Friction Ridges Lengthwise and Center Slots', [0], 2837),
+  mk('15573', 'Plate Special 1 x 2 with 1 Stud with Groove and Inside Stud Holder (Jumper)', [0], 4265),
+  mk('3069bpr0039', 'Tile 1 x 2 with Space Computer Print', [0], 900),
+  mk('3069b', 'Tile 1 x 2 with Groove', [0], 6531),
+] }
+assert.equal(search(cat3, 'technic pin')[0].num, '2780')
+assert.equal(search(cat3, 'jumper')[0].num, '15573')
+assert.deepEqual(search(cat3, 'tile 1x2').map(p => p.num), ['3069b', '3069bpr0039'])
+assert.equal(label('Plate Special 1 x 2 with 1 Stud with Groove and Inside Stud Holder (Jumper)'), 'Jumper plate 1 x 2')
+assert.equal(label('Brick Sloped 30° 1 x 1 x 2/3 (Cheese Slope)'), 'Cheese slope 1 x 1')
+assert.equal(label('Brick Sloped Inverted 45° 2 x 2 [Ovoid Bottom Pin, Bar-sized Stud Holes]'), 'Inverted slope 45° 2 x 2')
+assert.equal(label('Technic Brick 1 x 6 [5 Pin Holes]'), 'Technic brick 1 x 6, 5 pin holes')
+assert.equal(label('Tile 1 x 2 with Groove'), 'Tile 1 x 2')
 console.log('catalog search ok')
 
 const { summarize } = await import('./db.ts')

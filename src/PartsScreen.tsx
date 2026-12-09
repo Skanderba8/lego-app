@@ -45,7 +45,7 @@ export function PartsScreen({ catalog, owned, pieces, uniqueParts, selected }: P
       return words.every(w => key.includes(w))
     })
     if (sort === 'qty') out.sort((a, b) => b.qty - a.qty)
-    if (sort === 'name') out.sort((a, b) => (catalog?.byNum.get(a.part)?.name ?? a.part).localeCompare(catalog?.byNum.get(b.part)?.name ?? b.part))
+    if (sort === 'name') out.sort((a, b) => (catalog?.byNum.get(a.part)?.label ?? a.part).localeCompare(catalog?.byNum.get(b.part)?.label ?? b.part))
     return out
   }, [owned, catalog, q, cat, family, sort])
 
@@ -107,7 +107,7 @@ export function PartsScreen({ catalog, owned, pieces, uniqueParts, selected }: P
                     <button className={selected === l.part ? 'row line on' : 'row line'} onClick={() => go(`#part/${encodeURIComponent(l.part)}`)}>
                       <PartImg part={p} color={c} />
                       <span className="meta">
-                        <span className="nm">{p?.name ?? l.part}</span>
+                        <span className="nm">{p?.label ?? l.part}</span>
                         <span className="sub"><Dot color={c} /> {c?.name ?? `Colour ${l.color}`} · <span className="mono">{l.part}</span></span>
                       </span>
                       <span className="c-num mono">{l.part}</span>
@@ -131,7 +131,7 @@ export function PartsScreen({ catalog, owned, pieces, uniqueParts, selected }: P
                     <button className="row" onClick={() => go(`#add/${encodeURIComponent(p.num)}`)}>
                       <PartImg part={p} />
                       <span className="meta">
-                        <span className="nm">{p.name}</span>
+                        <span className="nm">{p.label}</span>
                         <span className="sub"><span className="mono">{p.num}</span> · {catalog!.cats.get(p.cat) ?? 'Other'}</span>
                       </span>
                       <span className="tlink">Add</span>

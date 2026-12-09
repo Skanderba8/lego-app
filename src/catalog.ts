@@ -1,7 +1,10 @@
+import { label } from './names.ts'
+
 // The catalog ships as /catalog.json with each deploy; the service worker precaches it for offline use.
 
 export type Color = { id: number; name: string; rgb: string; trans: boolean }
-export type Part = { num: string; name: string; cat: number; img: string; colors: number[]; key: string }
+// name: Rebrickable's full name. label: short everyday name for display. uses: how many sets include it.
+export type Part = { num: string; name: string; label: string; cat: number; img: string; colors: number[]; uses: number; key: string }
 export type Catalog = {
   version: string
   parts: Part[]
@@ -15,12 +18,17 @@ type Raw = {
   imgBase: string
   colors: [number, string, string, number][]
   cats: [number, string][]
-  parts: [string, string, number, string, number[]][]
+  parts: [string, string, number, string, number[], number?][]
 }
 
 // "Brick 2 x 4" -> "brick 2x4", so "2x4 brick", "2 x 4" and "2x4" all match.
 export const normalize = (s: string) =>
   s.toLowerCase().replace(/(\d)\s*x\s*(?=\d)/g, '$1x').replace(/[^a-z0-9x.°/]+/g, ' ').trim()
+
+export function makePart(num: string, name: string, cat: number, img: string, colors: number[], uses = 0): Part {
+  const l = label(name)
+  return { num, name, label: l, cat, img, colors, uses, key: normalize(`${l} ${name} ${num}`) }
+}
 
 let loading: Promise<Catalog> | undefined
 
@@ -43,14 +51,7 @@ async function fetchRaw(onBytes?: (n: number) => void): Promise<Raw> {
 export function loadCatalog(onBytes?: (n: number) => void) {
   loading ??= fetchRaw(onBytes)
     .then(raw => {
-      const parts: Part[] = raw.parts.map(([num, name, cat, img, colors]) => ({
-        num,
-        name,
-        cat,
-        img: img ? raw.imgBase + img : '',
-        colors,
-        key: normalize(`${name} ${num}`),
-      }))
+      const parts: Part[] = raw.parts.map(([num, name, cat, img, colors, uses = 0]) => makePart(num, name, cat, img ? raw.imgBase + img : '', colors, uses))
       return {
         version: raw.version,
         colors: new Map(raw.colors.map(([id, name, rgb, t]) => [id, { id, name, rgb, trans: t === 1 }])),
@@ -63,8 +64,12 @@ export function loadCatalog(onBytes?: (n: number) => void) {
   return loading
 }
 
-// Every query word must appear in the part's name or number. Exact part numbers rank first,
-// then parts you logged recently, then names that start with the query, then parts that exist in many colors (common parts), then shorter names.
+// Printed, stickered and patterned variants sink below the plain part.
+const printed = (p: Part) => /(?:pr|pat|pb)\d/.test(p.num) || /\b(?:print|pattern|sticker)/i.test(p.name)
+
+// Every query word must appear in the part's names or number. Ranking: exact part number, then parts you
+// logged recently, then how many sets use the part (common parts first), then names that start with the
+// query, then shorter names. Prints rank last.
 export function search(cat: Pick<Catalog, 'parts'>, query: string, limit = 40, recent: string[] = []): Part[] {
   const q = normalize(query)
   if (!q) return []
@@ -73,15 +78,21 @@ export function search(cat: Pick<Catalog, 'parts'>, query: string, limit = 40, r
   for (const p of cat.parts) {
     if (!words.every(w => p.key.includes(w))) continue
     const num = p.num.toLowerCase()
+    const lab = normalize(p.label)
     let score = 0
     if (num === q) score += 1000
-    else if (num.startsWith(q)) score += 500
+    else if (num.startsWith(q)) score += 300
     if (recent.includes(p.num)) score += 300
-    if (p.key.startsWith(q)) score += 200
-    score += Math.min(p.colors.length, 60) * 2
-    score -= p.name.length / 4
+    score += Math.log2(p.uses + 1) * 40
+    if (lab.startsWith(q)) score += 150
+    else if (` ${lab} `.includes(` ${q} `)) score += 60
+    if (printed(p)) score -= 400
+    score -= p.label.length / 3
     hits.push({ p, score })
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, limit).map(h => h.p)
 }
 
+// The parts builders use most, for browsing before typing.
+export const popular = (cat: Pick<Catalog, 'parts'>, n = 30) =>
+  cat.parts.filter(p => p.uses > 0 && !printed(p)).sort((a, b) => b.uses - a.uses).slice(0, n)

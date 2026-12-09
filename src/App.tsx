@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { AccountScreen, useSyncInfo } from './AccountScreen'
 import { AddPanel } from './AddPanel'
 import { loadCatalog, type Catalog } from './catalog'
+import { loadExtra } from './extra'
 import { info } from './colors'
 import { db, summarize } from './db'
 import { PartDetail } from './PartDetail'
@@ -14,7 +15,7 @@ function useCatalog() {
   const [state, setState] = useState<{ catalog?: Catalog; error?: string; bytes: number }>({ bytes: 0 })
   useEffect(() => {
     loadCatalog(bytes => setState(s => ({ ...s, bytes }))).then(
-      catalog => setState({ catalog, bytes: 0 }),
+      catalog => (setState({ catalog, bytes: 0 }), void loadExtra()),
       e => setState({ error: String(e.message ?? e), bytes: 0 }),
     )
   }, [])

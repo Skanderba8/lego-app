@@ -3,23 +3,7 @@
 import type { Catalog } from './catalog'
 import { info } from './colors.ts' // .ts so the node test can load it
 import type { Line } from './db'
-
-type Extra = {
-  pc: Record<string, string | [string, string]>
-  base: Record<string, string>
-  similar: Record<string, string[]>
-  material: Record<string, string>
-}
-
-// Separate file, fetched only here, so startup stays light. Exports still work without it.
-async function loadExtra(): Promise<Extra | undefined> {
-  try {
-    const r = await fetch('/catalog-extra.json')
-    return r.ok ? await r.json() : undefined
-  } catch {
-    return undefined
-  }
-}
+import { colorInfo, loadExtra } from './extra.ts'
 
 const cell = (v: string | number) => {
   const s = String(v)
@@ -42,10 +26,7 @@ export async function richCsv(owned: Line[], cat?: Catalog) {
   const rows = owned.map(l => {
     const p = cat?.byNum.get(l.part)
     const c = cat?.colors.get(l.color)
-    const pc = extra?.pc[`${l.part}|${l.color}`]
-    const [el, img] = typeof pc === 'string' ? [pc, ''] : (pc ?? ['', '-'])
-    const base = 'https://cdn.rebrickable.com/media/'
-    const image = img === '' ? `${base}parts/elements/${el}.jpg` : img === 'L' ? `${base}parts/ldraw/${l.color}/${l.part}.png` : img !== '-' ? base + img : ''
+    const [el, image] = colorInfo(extra, l.part, l.color)
     return [
       l.part, p?.name ?? '', p ? (cat?.cats.get(p.cat) ?? '') : '', p ? size(p.name) : '', extra?.material[l.part] ?? (extra ? 'Plastic' : ''),
       l.color, c?.name ?? '', c ? info(c).family : '', c ? `#${c.rgb}` : '', c ? (c.trans ? 'yes' : 'no') : '',

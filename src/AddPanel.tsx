@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { search, type Catalog, type Color, type Part } from './catalog'
+import { popular, search, type Catalog, type Color, type Part } from './catalog'
 import { byShade, FAMILIES, info, type Family } from './colors'
 import { logPiece, undo, type Line } from './db'
 import { identify, type PhotoResult } from './photo'
@@ -37,6 +37,7 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
   }, [focus, part])
 
   const deferred = useDeferredValue(query)
+  const top = useMemo(() => (catalog ? popular(catalog, 40) : []), [catalog])
   const results = useMemo(() => (catalog ? search(catalog, deferred, 40, recent) : []), [catalog, deferred, recent])
   const list = !catalog ? [] : deferred ? results : recent.map(n => catalog.byNum.get(n)).filter(p => !!p)
   const qty = useMemo(() => {
@@ -59,6 +60,20 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
         }}
       />
     )
+
+  const common = deferred || photo ? [] : top.filter(p => !recent.includes(p.num))
+  const row = (p: Part) => (
+    <li key={p.num}>
+      <button className="row" onClick={() => setPart(p)}>
+        <PartImg part={p} />
+        <span className="meta">
+          <span className="nm">{p.label}</span>
+          <span className="sub"><span className="mono">{p.num}</span> · {catalog!.cats.get(p.cat) ?? 'Other'}{p.uses > 0 && ` · ${p.uses.toLocaleString()} sets`}</span>
+        </span>
+        {qty.get(p.num) ? <span className="q mute">{qty.get(p.num)}</span> : null}
+      </button>
+    </li>
+  )
 
   return (
     <div className="add">
@@ -84,21 +99,14 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
       {error && <p className="hint">{error}</p>}
       {catalog && deferred && results.length === 0 && <p className="hint">No parts match “{deferred}”.</p>}
       {list.length > 0 && !(photo && !deferred) && <h3 className="label">{deferred ? 'Catalog' : 'Recent'}</h3>}
-      <ul className="list" hidden={!!photo && !deferred}>
-        {list.map(p => (
-          <li key={p.num}>
-            <button className="row" onClick={() => setPart(p)}>
-              <PartImg part={p} />
-              <span className="meta">
-                <span className="nm">{p.name}</span>
-                <span className="sub"><span className="mono">{p.num}</span> · {catalog!.cats.get(p.cat) ?? 'Other'}</span>
-              </span>
-              {qty.get(p.num) ? <span className="q mute">{qty.get(p.num)}</span> : null}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {catalog && !deferred && !photo && list.length === 0 && <p className="hint">Search by name or number, or tap the camera to find a part from a photo. Parts you add show up here for quick repeats.</p>}
+      <ul className="list" hidden={!!photo && !deferred}>{list.map(row)}</ul>
+      {common.length > 0 && (
+        <>
+          <h3 className="label">Most used in sets</h3>
+          <ul className="list">{common.map(row)}</ul>
+        </>
+      )}
+      {catalog && !deferred && !photo && list.length === 0 && common.length === 0 && <p className="hint">Search by name or number, or tap the camera to find a part from a photo. Parts you add show up here for quick repeats.</p>}
     </div>
   )
 }
@@ -131,7 +139,7 @@ function PhotoMatches({ photo, catalog, qty, onPick, onClose, onRetry }: PhotoPr
             <button className="row" disabled={!m.part} onClick={() => m.part && onPick(m.part)}>
               <span className="pimg" style={{ width: 48, height: 48 }}><img src={m.img} alt="" loading="lazy" /></span>
               <span className="meta">
-                <span className="nm">{m.part?.name ?? m.name}</span>
+                <span className="nm">{m.part?.label ?? m.name}</span>
                 <span className="sub">
                   {m.part ? <span className="mono">{m.part.num}</span> : 'Not in the catalog'}
                   {m.part && ` · ${catalog.cats.get(m.part.cat) ?? 'Other'}`}
@@ -167,7 +175,7 @@ function Picker({ part, catalog, owned, hint, onBack }: { part: Part; catalog: C
   const save = async () => {
     if (!ready) return
     const ev = await logPiece(part.num, picked.id, count)
-    showToast(`Added ${count} × ${part.name}, ${picked.name}`, { label: 'Undo', run: () => void undo(ev) })
+    showToast(`Added ${count} × ${part.label}, ${picked.name}`, { label: 'Undo', run: () => void undo(ev) })
     if (keep) {
       setColor(undefined)
       setCount(1)
@@ -226,7 +234,7 @@ function Picker({ part, catalog, owned, hint, onBack }: { part: Part; catalog: C
       <div className="picked">
         <PartImg part={part} color={picked} size={56} />
         <span className="meta">
-          <span className="nm big">{part.name}</span>
+          <span className="nm big">{part.label}</span>
           <span className="sub"><span className="mono">{part.num}</span> · {catalog.cats.get(part.cat) ?? 'Other'}{owned.length ? ` · you own ${owned.length} colour${owned.length > 1 ? 's' : ''}` : ''}</span>
         </span>
         <button className="tlink" onClick={onBack}>Change</button>
