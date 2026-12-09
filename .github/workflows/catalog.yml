@@ -1,0 +1,20 @@
+name: Catalog check
+# Builds the catalog from live Rebrickable data and reports its size.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['scripts/build-catalog.mjs']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: CI=1 node scripts/build-catalog.mjs
+      - run: |
+          ls -l public/catalog.json
+          gzip -9 -c public/catalog.json | wc -c
+          node -e "const c=require('./public/catalog.json');const n=c.parts.filter(p=>!p[3]).length;console.log('parts without image:',n);console.log(JSON.stringify(c.parts.slice(0,3)))"
+      - uses: actions/upload-artifact@v4
+        with: { name: catalog, path: public/catalog.json, retention-days: 7 }
