@@ -1,10 +1,14 @@
-// Pushes this device's unsynced events and pulls everyone else's (same account) since the last cursor.
+// Keeps this device and the account's server log in step. No live link is needed:
+// it syncs on open, when the app comes back to the screen, after each change, every minute,
+// and on "Sync now". Open, sign-in and "Sync now" do a full sync that rebuilds this device from the server.
 import { createClient, type Session } from '@supabase/supabase-js'
-import { db, onLog, type LogEvent } from './db'
+import { db, onLog, setOwner } from './db'
+import { claim, pullAll, pullNew, push, type Client } from './syncCore'
 
 export const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY)
+const client = supabase as unknown as Client
 
-export type SyncStatus = { session: Session | null; syncing: boolean; lastSync?: number; error?: string }
+export type SyncStatus = { session: Session | null; syncing: boolean; lastSync?: number; total?: number; error?: string }
 let status: SyncStatus = { session: null, syncing: false }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<SyncStatus>) => {
@@ -14,81 +18,104 @@ const set = (patch: Partial<SyncStatus>) => {
 export const getStatus = () => status
 export const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l))
 
-const cursorKey = (uid: string) => `sync-cursor-${uid}`
-let running: Promise<void> | undefined
-let again = false
-
-export function sync(): Promise<void> {
-  if (!status.session || !navigator.onLine) return Promise.resolve()
-  if (running) {
-    again = true
-    return running
+type Meta = { cursor: number; lastSync?: number; lastFull?: number; total?: number }
+const metaKey = (uid: string) => `sync-${uid}`
+function meta(uid: string): Meta {
+  try {
+    return JSON.parse(localStorage.getItem(metaKey(uid)) ?? '') as Meta
+  } catch {
+    return { cursor: 0 }
   }
-  running = run().finally(() => {
-    running = undefined
-    if (again) {
-      again = false
-      void sync()
-    }
+}
+const saveMeta = (uid: string, m: Meta) => localStorage.setItem(metaKey(uid), JSON.stringify(m))
+
+// One sync at a time; calls made meanwhile share a single follow-up run (full if any asked for full).
+let chain: Promise<void> = Promise.resolve()
+let queued: Promise<void> | undefined
+let wantFull = false
+
+export function sync(full = false): Promise<void> {
+  if (!status.session) return Promise.resolve()
+  wantFull ||= full
+  if (queued) return queued
+  const next = chain.then(() => {
+    queued = undefined
+    const f = wantFull
+    wantFull = false
+    return run(f)
   })
-  return running
+  queued = next
+  chain = next
+  return next
 }
 
-async function run() {
-  const uid = status.session!.user.id
+let retry: ReturnType<typeof setTimeout> | undefined
+let failures = 0
+
+async function run(full: boolean) {
+  const uid = status.session?.user.id
+  if (!uid) return
+  clearTimeout(retry)
   set({ syncing: true })
   try {
-    const pending = await db.events.where('synced').equals(0).toArray()
-    for (let i = 0; i < pending.length; i += 500) {
-      const batch = pending.slice(i, i + 500)
-      const rows = batch.map(({ id, part, color, delta, device, at }) => ({ id, part, color, delta, device, at }))
-      const { error } = await supabase.from('events').upsert(rows, { onConflict: 'id', ignoreDuplicates: true })
-      if (error) throw error
-      await db.events.bulkUpdate(batch.map(e => ({ key: e.id, changes: { synced: 1 as const } })))
+    if (!navigator.onLine) throw new Error('Offline')
+    const m = meta(uid)
+    await push(db, client, uid)
+    if (full || !m.lastFull) {
+      const { cursor, total } = await pullAll(db, client, uid)
+      Object.assign(m, { cursor, total, lastFull: Date.now() })
+    } else {
+      m.cursor = await pullNew(db, client, uid, m.cursor)
     }
-
-    let cursor = Number(localStorage.getItem(cursorKey(uid)) ?? 0)
-    for (;;) {
-      const { data, error } = await supabase
-        .from('events')
-        .select('seq, id, part, color, delta, device, at')
-        .gt('seq', cursor)
-        .order('seq')
-        .limit(1000)
-      if (error) throw error
-      if (!data.length) break
-      await db.events.bulkPut(data.map(({ seq: _seq, ...e }) => ({ ...e, synced: 1 }) as LogEvent))
-      cursor = data.at(-1)!.seq
-      localStorage.setItem(cursorKey(uid), String(cursor))
-    }
-    set({ syncing: false, lastSync: Date.now(), error: undefined })
+    m.lastSync = Date.now()
+    if (status.session?.user.id !== uid) return set({ syncing: false }) // signed out or switched meanwhile
+    saveMeta(uid, m)
+    failures = 0
+    set({ syncing: false, lastSync: m.lastSync, total: m.total, error: undefined })
   } catch (e) {
-    set({ syncing: false, error: e instanceof Error ? e.message : String((e as { message?: string }).message ?? e) })
+    const msg = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)
+    set({ syncing: false, error: msg })
+    // Back off: 10 s, 20 s, 40 s ... up to 5 min. Coming online or back to the app retries sooner.
+    retry = setTimeout(() => void sync(full), Math.min(300_000, 10_000 * 2 ** failures++))
   }
 }
 
 let channel: ReturnType<typeof supabase.channel> | undefined
 
-function onSession(session: Session | null) {
+async function onSession(session: Session | null) {
+  const uid = session?.user.id ?? ''
+  const changed = uid !== status.session?.user.id
   set({ session })
+  if (!changed) return
+  clearTimeout(retry)
+  failures = 0
   void channel?.unsubscribe()
   channel = undefined
+  const m = uid ? meta(uid) : undefined
+  set({ lastSync: m?.lastSync, total: m?.total, error: undefined })
+  if (uid) await claim(db, uid)
+  setOwner(uid)
   if (!session) return
+  // Optional live nudge from other devices; sync works without it.
   channel = supabase
     .channel('events')
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: `user_id=eq.${session.user.id}` }, () => void sync())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: `user_id=eq.${uid}` }, () => void sync())
     .subscribe()
-  void sync()
+  void sync(true)
 }
 
+let hiddenAt = 0
 export function startSync() {
-  supabase.auth.getSession().then(({ data }) => onSession(data.session))
-  supabase.auth.onAuthStateChange((event, session) => {
-    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') onSession(session)
-    else set({ session })
+  // Supabase warns against calling it from inside this callback (it can lock up), so step out first.
+  supabase.auth.onAuthStateChange((_event, session) => {
+    setTimeout(() => void onSession(session), 0)
   })
   addEventListener('online', () => void sync())
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void sync())
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+    // Back after a while (say, picking the phone up later): full sync. Quick switch: just catch up.
+    else void sync(Date.now() - hiddenAt > 5 * 60_000)
+  })
   setInterval(() => document.visibilityState === 'visible' && void sync(), 60_000)
   let timer: ReturnType<typeof setTimeout>
   onLog(() => {
@@ -102,8 +129,10 @@ export const signUp = (email: string, password: string) =>
   supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })
 export const signOut = () => supabase.auth.signOut()
 
-// Wipes this device's copy (events + pull cursor). Run after clearing the server, or it re-downloads.
+// Wipes this device's copy of the signed-in account (or the signed-out list). Unsynced changes are lost.
 export async function clearDevice() {
-  await db.events.clear()
+  const uid = status.session?.user.id ?? ''
+  await db.events.where('owner').equals(uid).delete()
+  if (uid) localStorage.removeItem(metaKey(uid))
   Object.keys(localStorage).filter(k => k.startsWith('sync-cursor-')).forEach(k => localStorage.removeItem(k))
 }

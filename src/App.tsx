@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AccountScreen, useSyncInfo } from './AccountScreen'
+import { AccountScreen, SyncButton } from './AccountScreen'
 import { AddPanel } from './AddPanel'
 import { loadCatalog, type Catalog } from './catalog'
 import { loadExtra } from './extra'
 import { info } from './colors'
-import { db, summarize } from './db'
+import { db, summarize, useOwner } from './db'
 import { PartDetail } from './PartDetail'
 import { PartsScreen } from './PartsScreen'
 import { closeSheet, go, useRoute } from './route'
@@ -29,9 +29,9 @@ export default function App() {
   const wide = useMedia('(min-width: 1024px)')
   const mid = useMedia('(min-width: 600px)')
   const online = useOnline()
-  const sync = useSyncInfo()
   const { catalog, error, bytes } = useCatalog()
-  const events = useLiveQuery(() => db.events.toArray(), [], [])
+  const owner = useOwner()
+  const events = useLiveQuery(() => db.events.where('owner').equals(owner).toArray(), [owner], [])
   const inv = useMemo(() => summarize(events), [events])
 
   // The three most-owned colours tint the glass: a static wash, never animated.
@@ -127,7 +127,7 @@ export default function App() {
               ))}
             </>
           )}
-          <div className={`sync ${sync.state}`} title={sync.text}><i />{wide && <span>{online ? sync.text : 'Offline'}</span>}</div>
+          <SyncButton online={online} label={wide} />
         </nav>
       )}
 

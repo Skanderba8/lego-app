@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "catalog": "node scripts/build-catalog.mjs",
     "prebuild": "node scripts/build-catalog.mjs",
-    "test": "node --experimental-strip-types src/catalog.test.mjs"
+    "test": "node --experimental-strip-types src/catalog.test.mjs && node --experimental-strip-types src/sync.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -24,6 +24,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "fake-indexeddb": "^6.2.9",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",

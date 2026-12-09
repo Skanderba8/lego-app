@@ -3,7 +3,8 @@ import { normalize, search, type Catalog } from './catalog'
 import { FAMILIES, info } from './colors'
 import type { Line } from './db'
 import { go } from './route'
-import { Dot, Icon, PartImg } from './ui'
+import { SyncButton } from './AccountScreen'
+import { Dot, Icon, PartImg, useMedia, useOnline } from './ui'
 
 const SORTS = { recent: 'Recent', qty: 'Most pieces', name: 'Name' } as const
 
@@ -18,6 +19,8 @@ export function when(t: number) {
 type Props = { catalog?: Catalog; owned: Line[]; pieces: number; uniqueParts: number; selected?: string }
 
 export function PartsScreen({ catalog, owned, pieces, uniqueParts, selected }: Props) {
+  const mid = useMedia('(min-width: 600px)')
+  const online = useOnline()
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState<number>()
   const [family, setFamily] = useState('')
@@ -58,7 +61,7 @@ export function PartsScreen({ catalog, owned, pieces, uniqueParts, selected }: P
   return (
     <section className="screen" aria-labelledby="parts-title">
       <header className="head">
-        <h1 id="parts-title">Parts</h1>
+        <div className="headrow"><h1 id="parts-title">Parts</h1>{!mid && <SyncButton online={online} label />}</div>
         <p className="sub">{pieces.toLocaleString()} pieces · {uniqueParts.toLocaleString()} parts · {owned.length.toLocaleString()} part and colour pairs</p>
       </header>
       <div className="tools">

@@ -2,16 +2,17 @@ import Dexie from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Catalog } from './catalog'
 import { byShade } from './colors'
-import { db, logPiece, undo } from './db'
+import { db, logPiece, undo, useOwner } from './db'
 import { when } from './PartsScreen'
 import { go } from './route'
 import { Dot, Icon, PartImg, showToast } from './ui'
 import { useState } from 'react'
 
 export function PartDetail({ catalog, num }: { catalog?: Catalog; num: string }) {
+  const owner = useOwner()
   const events = useLiveQuery(
-    () => db.events.where('[part+color]').between([num, Dexie.minKey], [num, Dexie.maxKey]).toArray(),
-    [num],
+    () => db.events.where('[part+color]').between([num, Dexie.minKey], [num, Dexie.maxKey]).filter(e => e.owner === owner).toArray(),
+    [num, owner],
     [],
   )
   const part = catalog?.byNum.get(num)
