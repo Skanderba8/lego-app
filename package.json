@@ -13,6 +13,7 @@
     "test": "node --experimental-strip-types src/catalog.test.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",

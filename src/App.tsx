@@ -4,6 +4,7 @@ import { loadCatalog, type Catalog } from './catalog'
 import { db, summarize } from './db'
 import { InventoryScreen } from './InventoryScreen'
 import { LogScreen } from './LogScreen'
+import { SettingsScreen } from './SettingsScreen'
 
 type Tab = 'log' | 'inventory' | 'settings'
 
@@ -44,19 +45,6 @@ function useCatalog() {
     loadCatalog().then(catalog => setState({ catalog }), e => setState({ error: String(e.message ?? e) }))
   }, [])
   return state
-}
-
-function SettingsScreen({ online, catalog }: { online: boolean; catalog?: Catalog }) {
-  return (
-    <section className="panel" aria-labelledby="set-title">
-      <h1 id="set-title">Settings</h1>
-      <dl className="rows">
-        <div><dt>Connection</dt><dd>{online ? 'Online' : 'Offline'}</dd></div>
-        <div><dt>Account</dt><dd>Not signed in</dd></div>
-        <div><dt>Catalog</dt><dd>{catalog ? `${catalog.parts.length.toLocaleString()} parts, ${catalog.version}` : 'Not loaded'}</dd></div>
-      </dl>
-    </section>
-  )
 }
 
 export default function App() {

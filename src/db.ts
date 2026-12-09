@@ -21,9 +21,13 @@ function deviceId() {
   return id
 }
 
+let afterLog = () => {}
+export const onLog = (fn: () => void) => (afterLog = fn)
+
 export async function logPiece(part: string, color: number, delta: number) {
   const ev: LogEvent = { id: crypto.randomUUID(), part, color, delta, device: deviceId(), at: Date.now(), synced: 0 }
   await db.events.add(ev)
+  afterLog()
   return ev
 }
 

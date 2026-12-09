@@ -26,6 +26,12 @@ function Picker({ part, catalog, onDone, onClose }: {
 }) {
   const [color, setColor] = useState<number>()
   const [count, setCount] = useState(1)
+  // The default 1 is a placeholder: the first +5 / +10 sets the count rather than adding to it.
+  const [touched, setTouched] = useState(false)
+  const change = (next: (c: number) => number) => {
+    setCount(next)
+    setTouched(true)
+  }
   const [all, setAll] = useState(part.colors.length === 0)
   const ids = all ? [...catalog.colors.keys()] : part.colors
   const colors = ids.map(id => catalog.colors.get(id)!).filter(Boolean)
@@ -35,6 +41,7 @@ function Picker({ part, catalog, onDone, onClose }: {
     onDone(await logPiece(part.num, color, count), again)
     setColor(undefined)
     setCount(1)
+    setTouched(false)
   }
 
   return (
@@ -67,15 +74,15 @@ function Picker({ part, catalog, onDone, onClose }: {
 
       <h2>Count</h2>
       <div className="stepper">
-        <button onClick={() => setCount(n => Math.max(1, n - 1))} aria-label="Minus one">−</button>
+        <button onClick={() => change(n => Math.max(1, n - 1))} aria-label="Minus one">−</button>
         <input
           inputMode="numeric"
           value={count}
-          onChange={e => setCount(Math.max(0, Number(e.target.value.replace(/\D/g, '')) || 0))}
+          onChange={e => change(() => Math.max(0, Number(e.target.value.replace(/\D/g, '')) || 0))}
           aria-label="Count"
         />
         {[1, 5, 10].map(n => (
-          <button key={n} onClick={() => setCount(c => c + n)}>+{n}</button>
+          <button key={n} onClick={() => change(c => (touched ? c + n : n))}>+{n}</button>
         ))}
       </div>
 
