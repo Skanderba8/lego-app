@@ -13,6 +13,8 @@
     "test": "node --experimental-strip-types src/catalog.test.mjs"
   },
   "dependencies": {
+    "dexie": "^4.4.7",
+    "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

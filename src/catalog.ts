@@ -7,6 +7,7 @@ export type Catalog = {
   parts: Part[]
   colors: Map<number, Color>
   cats: Map<number, string>
+  byNum: Map<string, Part>
 }
 
 type Raw = {
@@ -29,26 +30,30 @@ export function loadCatalog() {
       if (!r.ok) throw new Error(`Catalog not available (HTTP ${r.status})`)
       return r.json() as Promise<Raw>
     })
-    .then(raw => ({
-      version: raw.version,
-      colors: new Map(raw.colors.map(([id, name, rgb, t]) => [id, { id, name, rgb, trans: t === 1 }])),
-      cats: new Map(raw.cats),
-      parts: raw.parts.map(([num, name, cat, img, colors]) => ({
+    .then(raw => {
+      const parts: Part[] = raw.parts.map(([num, name, cat, img, colors]) => ({
         num,
         name,
         cat,
         img: img ? raw.imgBase + img : '',
         colors,
         key: normalize(`${name} ${num}`),
-      })),
-    }))
+      }))
+      return {
+        version: raw.version,
+        colors: new Map(raw.colors.map(([id, name, rgb, t]) => [id, { id, name, rgb, trans: t === 1 }])),
+        cats: new Map(raw.cats),
+        parts,
+        byNum: new Map(parts.map(p => [p.num, p])),
+      }
+    })
   loading.catch(() => (loading = undefined))
   return loading
 }
 
 // Every query word must appear in the part's name or number. Exact part numbers rank first,
-// then names that start with the query, then parts that exist in many colors (common parts), then shorter names.
-export function search(cat: Catalog, query: string, limit = 40): Part[] {
+// then parts you logged recently, then names that start with the query, then parts that exist in many colors (common parts), then shorter names.
+export function search(cat: Pick<Catalog, 'parts'>, query: string, limit = 40, recent: string[] = []): Part[] {
   const q = normalize(query)
   if (!q) return []
   const words = q.split(' ')
@@ -59,6 +64,7 @@ export function search(cat: Catalog, query: string, limit = 40): Part[] {
     let score = 0
     if (num === q) score += 1000
     else if (num.startsWith(q)) score += 500
+    if (recent.includes(p.num)) score += 300
     if (p.key.startsWith(q)) score += 200
     score += Math.min(p.colors.length, 60) * 2
     score -= p.name.length / 4
@@ -66,3 +72,4 @@ export function search(cat: Catalog, query: string, limit = 40): Part[] {
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, limit).map(h => h.p)
 }
+

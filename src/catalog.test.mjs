@@ -15,3 +15,12 @@ assert.deepEqual(search(cat, '2x4 brick').map(p => p.num), ['3001', '3001pr0001'
 assert.deepEqual(search(cat, '3001').map(p => p.num)[0], '3001')
 assert.deepEqual(search(cat, 'brick 1 x 4').map(p => p.num), ['3010'])
 console.log('catalog search ok')
+
+const { summarize } = await import('./db.ts')
+const ev = (part, color, delta, at) => ({ id: String(at), part, color, delta, device: 'd', at, synced: 0 })
+const s = summarize([ev('3001', 4, 10, 1), ev('3001', 4, 5, 2), ev('3003', 15, 3, 3), ev('3003', 15, -3, 4), ev('3001', 0, 2, 5)])
+assert.equal(s.pieces, 17)
+assert.equal(s.uniqueParts, 1)
+assert.deepEqual(s.owned.map(l => `${l.part}/${l.color}=${l.qty}`), ['3001/0=2', '3001/4=15'])
+assert.deepEqual(s.recent, ['3001', '3003'])
+console.log('inventory summary ok')

@@ -1,5 +1,9 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { loadCatalog, search, type Catalog } from './catalog'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useMemo, useState } from 'react'
+import { loadCatalog, type Catalog } from './catalog'
+import { db, summarize } from './db'
+import { InventoryScreen } from './InventoryScreen'
+import { LogScreen } from './LogScreen'
 
 type Tab = 'log' | 'inventory' | 'settings'
 
@@ -42,60 +46,6 @@ function useCatalog() {
   return state
 }
 
-function LogScreen({ catalog, error }: { catalog?: Catalog; error?: string }) {
-  const [query, setQuery] = useState('')
-  const deferred = useDeferredValue(query)
-  const results = useMemo(() => (catalog ? search(catalog, deferred) : []), [catalog, deferred])
-
-  return (
-    <section className="panel" aria-labelledby="log-title">
-      <h1 id="log-title">Log a piece</h1>
-      <label className="search">
-        <span className="sr-only">Search parts</span>
-        <input
-          type="search"
-          placeholder="Search: 2x4 brick, 3001, slope…"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          disabled={!catalog}
-          autoFocus
-        />
-      </label>
-      {error && <p className="hint">{error}</p>}
-      {!catalog && !error && <p className="hint">Loading catalog…</p>}
-      {catalog && deferred && results.length === 0 && <p className="hint">No parts match “{deferred}”.</p>}
-      <ul className="results">
-        {results.map(p => (
-          <li key={p.num}>
-            <button className="result">
-              {p.img ? <img src={p.img} alt="" loading="lazy" /> : <span className="noimg" />}
-              <span className="meta">
-                <span className="name">{p.name}</span>
-                <span className="sub">
-                  {p.num} · {catalog!.cats.get(p.cat) ?? 'Other'} · {p.colors.length} colors
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-function InventoryScreen() {
-  return (
-    <section className="panel" aria-labelledby="inv-title">
-      <h1 id="inv-title">Inventory</h1>
-      <div className="stats">
-        <div><strong>0</strong><span>pieces</span></div>
-        <div><strong>0</strong><span>unique parts</span></div>
-      </div>
-      <p className="empty">Nothing logged yet. Pieces you save will show up here.</p>
-    </section>
-  )
-}
-
 function SettingsScreen({ online, catalog }: { online: boolean; catalog?: Catalog }) {
   return (
     <section className="panel" aria-labelledby="set-title">
@@ -114,7 +64,10 @@ export default function App() {
   const wide = useMedia('(min-width: 960px)')
   const online = useOnline()
   const { catalog, error } = useCatalog()
-  const log = <LogScreen catalog={catalog} error={error} />
+  const events = useLiveQuery(() => db.events.toArray(), [], [])
+  const inv = useMemo(() => summarize(events), [events])
+  const log = <LogScreen catalog={catalog} error={error} recent={inv.recent} />
+  const inventory = <InventoryScreen catalog={catalog} {...inv} />
 
   const main =
     tab === 'settings' ? (
@@ -122,12 +75,12 @@ export default function App() {
     ) : wide ? (
       <div className="split">
         {log}
-        <InventoryScreen />
+        {inventory}
       </div>
     ) : tab === 'log' ? (
       log
     ) : (
-      <InventoryScreen />
+      inventory
     )
 
   return (
