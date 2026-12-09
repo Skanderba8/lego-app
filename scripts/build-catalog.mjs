@@ -83,7 +83,15 @@ async function build() {
     const shown = path.match(/^parts\/(?:photos|ldraw)\/(\d+)\//)?.[1]
     if (path && !x[1] && (!shown || Number(shown) === id)) x[1] = path
   }
-  await rows('inventory_parts.csv.gz', r => addColor(r.part_num, r.color_id, r.img_url))
+  // How many set inventories use each part: ranks common parts first in search.
+  const uses = new Map()
+  const seen = new Set()
+  await rows('inventory_parts.csv.gz', r => {
+    addColor(r.part_num, r.color_id, r.img_url)
+    const k = `${r.inventory_id}|${r.part_num}`
+    if (!seen.has(k)) (seen.add(k), uses.set(r.part_num, (uses.get(r.part_num) ?? 0) + 1))
+  })
+  seen.clear()
   await rows('elements.csv.gz', r => addColor(r.part_num, r.color_id, '', r.element_id))
   for (const [k, x] of Object.entries(pc)) {
     const [p, c] = k.split('|')
@@ -104,7 +112,7 @@ async function build() {
   })
 
   const version = new Date().toISOString().slice(0, 10)
-  const list = [...parts].map(([num, p]) => [num, p.name, p.cat, p.img, [...p.colors].sort((a, b) => a - b)])
+  const list = [...parts].map(([num, p]) => [num, p.name, p.cat, p.img, [...p.colors].sort((a, b) => a - b), uses.get(num) ?? 0])
   return [
     { version, imgBase: IMG_PREFIX, colors, cats, parts: list },
     { version, pc, base, similar, material },
