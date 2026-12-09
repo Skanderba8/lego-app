@@ -84,7 +84,7 @@ export function search(cat: Pick<Catalog, 'parts'>, query: string, limit = 40, r
     else if (num.startsWith(q)) score += 300
     if (recent.includes(p.num)) score += 300
     score += Math.log2(p.uses + 1) * 40
-    if (lab.startsWith(q)) score += 150
+    if (lab === q || lab.startsWith(`${q} `)) score += 150
     else if (` ${lab} `.includes(` ${q} `)) score += 60
     if (printed(p)) score -= 400
     score -= p.label.length / 3

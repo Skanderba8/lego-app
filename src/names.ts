@@ -27,6 +27,8 @@ const NOISE = [
   / - Updated Version/,
 ]
 
+const MOULD = /version|type|ovoid|opening|underside|sprue|support|bottom|edges|gap|complete|plain|style|wall|ring|clip|corner|stud holes|tube|rib|cross/i
+
 // Words that keep their capital letter in sentence case.
 const KEEP = new Set(['Technic', 'Duplo', 'Primo', 'Quatro', 'Minifig', 'Bionicle', 'Lego', 'LEGO', 'Belville', 'Fabuland', 'Scala', 'Znap', 'Clikits', 'Galidor', 'Ninjago', 'Star', 'Wars', 'Harry', 'Potter'])
 const sentence = (s: string) =>
@@ -41,9 +43,9 @@ export function label(name: string) {
   for (const [re, to] of PREFIX) s = s.replace(re, to)
   for (const re of NOISE) s = s.replace(re, '')
   s = s.replace(/ with Friction Ridges/g, ' with friction').replace(/ without Friction Ridges/g, ' without friction')
-  // Bracket notes: keep short, useful ones ("[1 Pin Hole]", "[Radar]"), drop mould details.
-  s = s.replace(/ \[([^\]]*)\]/g, (_, t: string) => (/^\d+ (?:pin )?holes?$/i.test(t) || /^[A-Za-z]+$/.test(t) ? `, ${t}` : ''))
+  // Bracket notes: keep the ones that tell parts apart ("[Side Handle Closed Ends]"), drop mould details.
+  s = s.replace(/ \[([^\]]*)\]/g, (_, t: string) => (MOULD.test(t) ? '' : `, ${t}`))
   s = s.replace(/ \(\+[^)]*\)/g, '').replace(/ \(([^)]*)\)/g, ', $1')
-  s = s.replace(/\s+/g, ' ').replace(/ ,/g, ',').trim()
+  s = s.replace(/\s+/g, ' ').replace(/ ,/g, ',').replace(/,+/g, ',').trim()
   return printed ? s : sentence(s)
 }
