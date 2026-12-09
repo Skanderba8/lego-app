@@ -2,43 +2,32 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, useSyncExternalStore } from 'react'
 import type { Catalog } from './catalog'
 import { db } from './db'
-import { getStatus, sendCode, signOut, subscribe, sync, verifyCode } from './sync'
+import { getStatus, signIn, signOut, signUp, subscribe, sync } from './sync'
 
 function SignIn() {
   const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [sent, setSent] = useState(false)
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
-  const run = async (fn: () => Promise<{ error: { message: string } | null }>, ok?: () => void) => {
+  const submit = async (create: boolean) => {
     setBusy(true)
     setMsg('')
-    const { error } = await fn()
+    const { data, error } = create ? await signUp(email.trim(), password) : await signIn(email.trim(), password)
     setBusy(false)
     if (error) setMsg(error.message)
-    else ok?.()
+    else if (create && !data.session) setMsg('Account created. Confirm it from the email we sent, then sign in.')
   }
 
   return (
-    <form
-      className="signin"
-      onSubmit={e => {
-        e.preventDefault()
-        if (!sent) run(() => sendCode(email.trim()), () => setSent(true))
-        else run(() => verifyCode(email.trim(), code.trim()))
-      }}
-    >
+    <form className="signin" onSubmit={e => { e.preventDefault(); submit(false) }}>
       <p className="hint">Sign in to sync your pieces between phone and PC.</p>
-      <input type="email" required placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} disabled={sent} autoComplete="email" />
-      {sent && (
-        <>
-          <p className="hint">Check your email. Tap the link, or type the 6-digit code here (best for the installed app).</p>
-          <input inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} maxLength={10} />
-        </>
-      )}
-      <button className="primary" disabled={busy}>{sent ? 'Sign in' : 'Email me a sign-in code'}</button>
-      {sent && <button type="button" className="link" onClick={() => { setSent(false); setCode('') }}>Use a different email</button>}
+      <input type="email" required placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
+      <input type="password" required minLength={6} placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" />
+      <div className="actions">
+        <button className="primary" disabled={busy}>Sign in</button>
+        <button type="button" className="secondary" disabled={busy || !email || password.length < 6} onClick={() => submit(true)}>Create account</button>
+      </div>
       {msg && <p className="error">{msg}</p>}
     </form>
   )

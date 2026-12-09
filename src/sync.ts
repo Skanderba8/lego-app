@@ -97,7 +97,7 @@ export function startSync() {
   })
 }
 
-export const sendCode = (email: string) =>
-  supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } })
-export const verifyCode = (email: string, token: string) => supabase.auth.verifyOtp({ email, token, type: 'email' })
+export const signIn = (email: string, password: string) => supabase.auth.signInWithPassword({ email, password })
+export const signUp = (email: string, password: string) =>
+  supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })
 export const signOut = () => supabase.auth.signOut()
