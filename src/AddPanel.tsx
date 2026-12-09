@@ -3,7 +3,8 @@ import { popular, search, type Catalog, type Color, type Part } from './catalog'
 import { byShade, FAMILIES, info, type Family } from './colors'
 import { logPiece, undo, type Line } from './db'
 import { closeSheet } from './route'
-import { identify, type PhotoResult } from './photo'
+import { findPieces, identify, identifyMany, readPhoto, type Found, type PhotoResult } from './photo'
+import { PhotoReview } from './PhotoReview'
 import { Dot, Icon, PartImg, showToast, useOnline } from './ui'
 
 type Props = { catalog?: Catalog; error?: string; recent: string[]; owned: Line[]; initial?: string; remove?: boolean; focus?: boolean }
@@ -14,7 +15,7 @@ const finePointer = matchMedia('(pointer: fine)')
 export function AddPanel({ catalog, error, recent, owned, initial, remove, focus }: Props) {
   const [query, setQuery] = useState('')
   const [part, setPart] = useState<Part | undefined>(() => (initial ? catalog?.byNum.get(initial) : undefined))
-  const [photo, setPhoto] = useState<{ url: string; busy?: boolean; error?: string; result?: PhotoResult }>()
+  const [photo, setPhoto] = useState<Photo>()
   const online = useOnline()
   const input = useRef<HTMLInputElement>(null)
   const cam = useRef<HTMLInputElement>(null)
@@ -26,9 +27,16 @@ export function AddPanel({ catalog, error, recent, owned, initial, remove, focus
     const url = URL.createObjectURL(file)
     setPhoto({ url, busy: true })
     setQuery('')
+    const set = (next: Photo) => setPhoto(p => (p?.url === url ? next : p))
     try {
-      const result = await identify(file, catalog)
-      setPhoto(p => (p?.url === url ? { url, result } : p))
+      const bmp = await readPhoto(file)
+      const pieces = findPieces(bmp)
+      if (pieces.length > 1) {
+        set({ url, busy: true, progress: [0, pieces.length] })
+        const found = await identifyMany(pieces, catalog, n => set({ url, busy: true, progress: [n, pieces.length] }))
+        set({ url, found })
+      } else set({ url, result: await identify(bmp, catalog) })
+      bmp.close()
     } catch (e) {
       setPhoto(p => (p?.url === url ? { url, error: (e as Error).message } : p))
     }
@@ -96,12 +104,13 @@ export function AddPanel({ catalog, error, recent, owned, initial, remove, focus
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && list[0] && setPart(list[0])}
         />
-        <button className="iconbtn cam" disabled={!catalog || !online} onClick={() => cam.current?.click()} aria-label="Find a part from a photo" title={online ? 'Find a part from a photo' : 'Photo lookup needs a connection'}>
+        <button className="iconbtn cam" disabled={!catalog || !online} onClick={() => cam.current?.click()} aria-label="Find parts from a photo" title={online ? 'Find parts from a photo' : 'Photo lookup needs a connection'}>
           <Icon name="camera" size={18} />
         </button>
         <input ref={cam} type="file" accept="image/*" hidden onChange={e => (lookup(e.target.files?.[0]), (e.target.value = ''))} />
       </label>
       {photo && !deferred && <PhotoMatches photo={photo} catalog={catalog!} qty={qty} onPick={setPart} onClose={() => setPhoto(undefined)} onRetry={() => cam.current?.click()} />}
+      {photo?.found && !deferred && <PhotoReview key={photo.url} found={photo.found} catalog={catalog!} onDone={() => setPhoto(undefined)} />}
       {error && <p className="hint">{error}</p>}
       {catalog && deferred && results.length === 0 && <p className="hint">No parts match “{deferred}”.</p>}
       {list.length > 0 && !(photo && !deferred) && <h3 className="label">{deferred ? 'Catalog' : 'Recent'}</h3>}
@@ -112,13 +121,15 @@ export function AddPanel({ catalog, error, recent, owned, initial, remove, focus
           <ul className="list">{common.map(row)}</ul>
         </>
       )}
-      {catalog && !deferred && !photo && list.length === 0 && common.length === 0 && <p className="hint">Search by name or number, or tap the camera to find a part from a photo. Parts you add show up here for quick repeats.</p>}
+      {catalog && !deferred && !photo && list.length === 0 && common.length === 0 && <p className="hint">Search by name or number, or tap the camera to find parts from a photo. Parts you add show up here for quick repeats.</p>}
     </div>
   )
 }
 
+type Photo = { url: string; busy?: boolean; progress?: [number, number]; error?: string; result?: PhotoResult; found?: Found[] }
+
 type PhotoProps = {
-  photo: { url: string; busy?: boolean; error?: string; result?: PhotoResult }
+  photo: Photo
   catalog: Catalog
   qty: Map<string, number>
   onPick: (p: Part) => void
@@ -128,13 +139,22 @@ type PhotoProps = {
 
 function PhotoMatches({ photo, catalog, qty, onPick, onClose, onRetry }: PhotoProps) {
   const matches = photo.result?.matches ?? []
+  const n = photo.found?.reduce((a, r) => a + r.count, 0) ?? 0
+  const title = photo.error ? 'Lookup failed'
+    : photo.progress ? `Found ${photo.progress[1]} pieces · identifying ${photo.progress[0]}/${photo.progress[1]}`
+    : photo.busy ? 'Looking it up…'
+    : photo.found ? `${n} piece${n === 1 ? '' : 's'}, ${photo.found.length} kind${photo.found.length === 1 ? '' : 's'}`
+    : matches.length ? 'Best matches' : 'No match found'
+  const sub = photo.error ?? (photo.busy ? 'Usually takes a few seconds.'
+    : photo.found ? 'Check each row, fix anything wrong, then add them all.'
+    : 'Tap the one you have. For several parts, spread them apart on a plain surface.')
   return (
     <section className="photo" aria-live="polite">
       <div className="photo-head">
         <img src={photo.url} alt="Your photo" />
         <span className="meta">
-          <span className="nm">{photo.busy ? 'Looking it up…' : photo.error ? 'Lookup failed' : matches.length ? 'Best matches' : 'No match found'}</span>
-          <span className="sub">{photo.error ?? (photo.busy ? 'Usually takes a second or two.' : 'Tap the one you have. One part per photo, on a plain background works best.')}</span>
+          <span className="nm">{title}</span>
+          <span className="sub">{sub}</span>
         </span>
         <button className="tlink" onClick={onRetry}>Retake</button>
         <button className="iconbtn" onClick={onClose} aria-label="Clear photo"><Icon name="close" size={16} /></button>
@@ -158,7 +178,7 @@ function PhotoMatches({ photo, catalog, qty, onPick, onClose, onRetry }: PhotoPr
           </li>
         ))}
       </ul>
-      {!photo.busy && <p className="hint">Not there? Try another angle, or type the name above.</p>}
+      {!photo.busy && !photo.found && <p className="hint">Not there? Try another angle, or type the name above.</p>}
     </section>
   )
 }

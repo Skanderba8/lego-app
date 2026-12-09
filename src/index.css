@@ -294,3 +294,19 @@ button.row:hover { background: var(--chip); }
 .qty:focus { background: var(--chip); outline: 2px solid var(--ink); }
 .btn.del { color: var(--red); margin-left: 4px; }
 @media (min-width: 1024px) { .insp .dock { margin: 16px -20px -20px; padding: 12px 20px 16px; } .chips.more { margin-inline: 0; } }
+
+/* Photo of several parts: review list */
+.review { list-style: none; padding: 0; display: grid; gap: 8px; margin: 10px 0 0; }
+.review li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: 'cut name x' 'cut color step'; gap: 8px 10px; align-items: center; padding: 10px; border-radius: 14px; background: var(--chip); }
+.review .unknown { opacity: .6; grid-template-areas: 'cut name x'; }
+.review .cut { grid-area: cut; align-self: start; width: 52px; height: 52px; object-fit: cover; border-radius: 10px; background: var(--pimg); }
+.review .pick, .review .meta { grid-area: name; position: relative; min-width: 0; display: grid; line-height: 1.3; }
+.review .pick select { position: absolute; inset: 0; opacity: 0; width: 100%; font-size: 16px; cursor: pointer; }
+.review .x { grid-area: x; width: 28px; height: 28px; justify-self: end; }
+.review .cpick { grid-area: color; min-width: 0; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 10px; background: var(--bg); }
+.review .cpick select { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--ink); font-size: 14px; outline: none; }
+.review .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review .sub { font-size: 12.5px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-step { grid-area: step; display: flex; align-items: center; gap: 2px; }
+.mini-step .btn { min-width: 34px; width: 34px; height: 36px; border-radius: 10px; background: var(--bg); }
+.mini-step input { width: 40px; height: 36px; text-align: center; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
