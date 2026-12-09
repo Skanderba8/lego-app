@@ -253,3 +253,17 @@ button.row:hover { background: var(--chip); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* Photo lookup */
+.field .cam { flex: none; margin-right: -6px; background: none; color: var(--ink); }
+.field .cam:disabled { opacity: .35; }
+.photo { margin-top: 14px; }
+.photo-head { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; background: var(--chip); }
+.photo-head img { width: 56px; height: 56px; flex: none; object-fit: cover; border-radius: 10px; }
+.photo-head .meta { flex: 1; min-width: 0; }
+.photo .list { margin-top: 6px; }
+.photo .row:disabled { opacity: .55; }
+.photo .score { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.suggest { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--chip); font-size: 14px; text-align: left; }
+.suggest b { font-weight: 600; }
+.suggest .tlink { margin-left: auto; padding: 0; }

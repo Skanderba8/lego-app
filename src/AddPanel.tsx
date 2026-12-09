@@ -1,15 +1,34 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { search, type Catalog, type Part } from './catalog'
+import { search, type Catalog, type Color, type Part } from './catalog'
 import { byShade, FAMILIES, info, type Family } from './colors'
 import { logPiece, undo, type Line } from './db'
-import { Dot, Icon, PartImg, showToast } from './ui'
+import { identify, type PhotoResult } from './photo'
+import { Dot, Icon, PartImg, showToast, useOnline } from './ui'
 
 type Props = { catalog?: Catalog; error?: string; recent: string[]; owned: Line[]; initial?: string; focus?: boolean }
 
 export function AddPanel({ catalog, error, recent, owned, initial, focus }: Props) {
   const [query, setQuery] = useState('')
   const [part, setPart] = useState<Part | undefined>(() => (initial ? catalog?.byNum.get(initial) : undefined))
+  const [photo, setPhoto] = useState<{ url: string; busy?: boolean; error?: string; result?: PhotoResult }>()
+  const online = useOnline()
   const input = useRef<HTMLInputElement>(null)
+  const cam = useRef<HTMLInputElement>(null)
+  const photoUrl = photo?.url
+  useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
+
+  const lookup = async (file?: File) => {
+    if (!file || !catalog) return
+    const url = URL.createObjectURL(file)
+    setPhoto({ url, busy: true })
+    setQuery('')
+    try {
+      const result = await identify(file, catalog)
+      setPhoto(p => (p?.url === url ? { url, result } : p))
+    } catch (e) {
+      setPhoto(p => (p?.url === url ? { url, error: (e as Error).message } : p))
+    }
+  }
   useEffect(() => {
     if (initial && catalog) setPart(catalog.byNum.get(initial))
   }, [initial, catalog])
@@ -32,6 +51,7 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
         key={part.num}
         part={part}
         catalog={catalog}
+        hint={photo?.result?.color}
         owned={owned.filter(l => l.part === part.num)}
         onBack={() => {
           setPart(undefined)
@@ -55,11 +75,16 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && list[0] && setPart(list[0])}
         />
+        <button className="iconbtn cam" disabled={!catalog || !online} onClick={() => cam.current?.click()} aria-label="Find a part from a photo" title={online ? 'Find a part from a photo' : 'Photo lookup needs a connection'}>
+          <Icon name="camera" size={18} />
+        </button>
+        <input ref={cam} type="file" accept="image/*" hidden onChange={e => (lookup(e.target.files?.[0]), (e.target.value = ''))} />
       </label>
+      {photo && !deferred && <PhotoMatches photo={photo} catalog={catalog!} qty={qty} onPick={setPart} onClose={() => setPhoto(undefined)} onRetry={() => cam.current?.click()} />}
       {error && <p className="hint">{error}</p>}
       {catalog && deferred && results.length === 0 && <p className="hint">No parts match “{deferred}”.</p>}
-      {list.length > 0 && <h3 className="label">{deferred ? 'Catalog' : 'Recent'}</h3>}
-      <ul className="list">
+      {list.length > 0 && !(photo && !deferred) && <h3 className="label">{deferred ? 'Catalog' : 'Recent'}</h3>}
+      <ul className="list" hidden={!!photo && !deferred}>
         {list.map(p => (
           <li key={p.num}>
             <button className="row" onClick={() => setPart(p)}>
@@ -73,12 +98,58 @@ export function AddPanel({ catalog, error, recent, owned, initial, focus }: Prop
           </li>
         ))}
       </ul>
-      {catalog && !deferred && list.length === 0 && <p className="hint">Search by name or number. Parts you add show up here for quick repeats.</p>}
+      {catalog && !deferred && !photo && list.length === 0 && <p className="hint">Search by name or number, or tap the camera to find a part from a photo. Parts you add show up here for quick repeats.</p>}
     </div>
   )
 }
 
-function Picker({ part, catalog, owned, onBack }: { part: Part; catalog: Catalog; owned: Line[]; onBack: () => void }) {
+type PhotoProps = {
+  photo: { url: string; busy?: boolean; error?: string; result?: PhotoResult }
+  catalog: Catalog
+  qty: Map<string, number>
+  onPick: (p: Part) => void
+  onClose: () => void
+  onRetry: () => void
+}
+
+function PhotoMatches({ photo, catalog, qty, onPick, onClose, onRetry }: PhotoProps) {
+  const matches = photo.result?.matches ?? []
+  return (
+    <section className="photo" aria-live="polite">
+      <div className="photo-head">
+        <img src={photo.url} alt="Your photo" />
+        <span className="meta">
+          <span className="nm">{photo.busy ? 'Looking it up…' : photo.error ? 'Lookup failed' : matches.length ? 'Best matches' : 'No match found'}</span>
+          <span className="sub">{photo.error ?? (photo.busy ? 'Usually takes a second or two.' : 'Tap the one you have. One part per photo, on a plain background works best.')}</span>
+        </span>
+        <button className="tlink" onClick={onRetry}>Retake</button>
+        <button className="iconbtn" onClick={onClose} aria-label="Clear photo"><Icon name="close" size={16} /></button>
+      </div>
+      <ul className="list">
+        {matches.map(m => (
+          <li key={m.id}>
+            <button className="row" disabled={!m.part} onClick={() => m.part && onPick(m.part)}>
+              <span className="pimg" style={{ width: 48, height: 48 }}><img src={m.img} alt="" loading="lazy" /></span>
+              <span className="meta">
+                <span className="nm">{m.part?.name ?? m.name}</span>
+                <span className="sub">
+                  {m.part ? <span className="mono">{m.part.num}</span> : 'Not in the catalog'}
+                  {m.part && ` · ${catalog.cats.get(m.part.cat) ?? 'Other'}`}
+                  {m.guess && m.part && ' · closest name match, check it'}
+                </span>
+              </span>
+              <span className="score mute">{Math.round(m.score * 100)}%</span>
+              {m.part && qty.get(m.part.num) ? <span className="q mute">{qty.get(m.part.num)}</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!photo.busy && <p className="hint">Not there? Try another angle, or type the name above.</p>}
+    </section>
+  )
+}
+
+function Picker({ part, catalog, owned, hint, onBack }: { part: Part; catalog: Catalog; owned: Line[]; hint?: Color; onBack: () => void }) {
   const ownedQty = new Map(owned.map(l => [l.color, l.qty]))
   const all = useMemo(() => [...catalog.colors.values()].sort(byShade), [catalog])
   const known = useMemo(() => part.colors.map(id => catalog.colors.get(id)!).filter(Boolean).sort(byShade), [part, catalog])
@@ -165,6 +236,11 @@ function Picker({ part, catalog, owned, onBack }: { part: Part; catalog: Catalog
         <span>Colour</span>
         <b>{picked ? <><Dot color={picked} /> {picked.name}</> : 'Pick one'}</b>
       </div>
+      {hint && color !== hint.id && (
+        <button className="suggest" onClick={() => setColor(hint.id)}>
+          <Dot color={hint} size={14} /> Photo looks like <b>{hint.name}</b><span className="tlink">Use</span>
+        </button>
+      )}
       <div className="chips scroll-x" role="tablist" aria-label="Colour group">
         {known.length > 0 && (
           <button role="tab" aria-selected={tab === 'part'} className="chip" onClick={() => setTab('part')}>This part · {known.length}</button>
