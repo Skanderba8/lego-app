@@ -122,3 +122,4 @@ button:disabled { opacity: 0.4; cursor: default; }
 .signin .hint { margin: 0; }
 .signin .actions { margin-top: 4px; }
 .error { color: var(--brick); font-size: 0.85rem; margin: 0; }
+.danger { display: block; margin-top: 20px; color: var(--muted); font-weight: 500; }

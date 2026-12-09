@@ -101,3 +101,9 @@ export const signIn = (email: string, password: string) => supabase.auth.signInW
 export const signUp = (email: string, password: string) =>
   supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })
 export const signOut = () => supabase.auth.signOut()
+
+// Wipes this device's copy (events + pull cursor). Run after clearing the server, or it re-downloads.
+export async function clearDevice() {
+  await db.events.clear()
+  Object.keys(localStorage).filter(k => k.startsWith('sync-cursor-')).forEach(k => localStorage.removeItem(k))
+}

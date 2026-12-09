@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, useSyncExternalStore } from 'react'
 import type { Catalog } from './catalog'
 import { db } from './db'
-import { getStatus, signIn, signOut, signUp, subscribe, sync } from './sync'
+import { clearDevice, getStatus, signIn, signOut, signUp, subscribe, sync } from './sync'
 
 function SignIn() {
   const [email, setEmail] = useState('')
@@ -65,6 +65,14 @@ export function SettingsScreen({ online, catalog }: { online: boolean; catalog?:
       ) : (
         <SignIn />
       )}
+      <button
+        className="link danger"
+        onClick={() => {
+          if (confirm('Delete all pieces stored on this device? Pieces already synced stay in your account and download again.')) void clearDevice()
+        }}
+      >
+        Clear data on this device
+      </button>
     </section>
   )
 }
